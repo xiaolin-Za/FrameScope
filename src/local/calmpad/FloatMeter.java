@@ -1,0 +1,89 @@
+package local.calmpad;
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.regex.*;
+public class FloatMeter extends Service {
+ static volatile boolean active;
+ static volatile IBridge remote;
+ WindowManager wm; WindowManager.LayoutParams lp;
+ Hud root;static FloatMeter instance;Sample.Reader reader;java.io.File file;long start;java.io.BufferedWriter writer;int samples;
+ Handler timer=new Handler(Looper.getMainLooper());
+ ExecutorService pool=Executors.newSingleThreadExecutor();
+ SharedPreferences prefs;
+ long sum,idle;int round;boolean tiny,closed;String heat="—";
+ int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+ public IBinder onBind(Intent i){return null;}
+ TextView label(String s,int size,int color){
+  TextView t=new TextView(this);t.setText(s);t.setTextColor(color);t.setTextSize(size);t.setGravity(Gravity.CENTER_VERTICAL);t.setTypeface(Typeface.create("sans-serif-medium",0));return t;
+ }
+ public int onStartCommand(Intent i,int flags,int id){
+  if(i==null||"stop".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
+  if(root!=null){if("record".equals(i.getAction()))record();return START_NOT_STICKY;}
+  try{
+   NotificationManager nm=getSystemService(NotificationManager.class);
+   nm.createNotificationChannel(new NotificationChannel("live","悬浮监测",NotificationManager.IMPORTANCE_LOW));
+   PendingIntent end=PendingIntent.getService(this,1,new Intent(this,FloatMeter.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE);
+   PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,Main.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE);
+   startForeground(82,new Notification.Builder(this,"live").setSmallIcon(getApplicationInfo().icon).setContentTitle("帧迹 · 正在监测").setContentText("点此返回，或点悬浮窗的 × 关闭").setContentIntent(open).addAction(new Notification.Action.Builder(null,"停止监测",end).build()).setOngoing(true).build());
+   wm=getSystemService(WindowManager.class);prefs=getSharedPreferences("rules",0);
+   lp=new WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT);
+   lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=prefs.getInt("fx",dp(18));lp.y=prefs.getInt("fy",dp(82));lp.setTitle("帧迹 · 实时监测");
+   reader=new Sample.Reader(this);root=new Hud(this);instance=this;
+   wm.addView(root,lp);active=true;root.post(this::fit);
+   if("record".equals(i.getAction()))record();
+   timer.post(loop);
+  }catch(Exception e){Toast.makeText(this,"请检查悬浮窗权限",Toast.LENGTH_LONG).show();stopSelf();}
+  return START_NOT_STICKY;
+ }
+ void record(){
+  if(file!=null){finishLog();return;}
+  try{
+   start=SystemClock.elapsedRealtime();samples=0;
+   file=new java.io.File(getFilesDir(),"run-"+System.currentTimeMillis()+".csv");
+   writer=new java.io.BufferedWriter(new java.io.FileWriter(file));writer.write(Sample.columns);writer.newLine();writer.flush();
+   root.invalidate();Toast.makeText(this,"开始记录前台应用性能",Toast.LENGTH_SHORT).show();
+  }catch(Exception e){finishLog();Toast.makeText(this,"无法创建记录",Toast.LENGTH_SHORT).show();}
+ }
+ void finishLog(){
+  if(writer!=null)try{writer.close();}catch(Exception ignored){}
+  if(file!=null){if(samples==0)file.delete();Toast.makeText(this,samples>0?"已保存到「记录」":"没有有效样本",Toast.LENGTH_SHORT).show();}
+  writer=null;file=null;if(root!=null)root.invalidate();
+ }
+ void fit(){
+  if(root==null||!root.isAttachedToWindow())return;
+  Rect r=wm.getMaximumWindowMetrics().getBounds();lp.x=Math.max(0,Math.min(lp.x,r.width()-lp.width));lp.y=Math.max(0,Math.min(lp.y,r.height()-lp.height-dp(42)));wm.updateViewLayout(root,lp);
+ }
+ void reconfigure(){if(root!=null){root.count=0;root.configure();fit();}}
+ public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if(root!=null)root.post(this::reconfigure);}
+ Runnable loop=()->sample();
+ void sample(){
+  if(closed)return;
+  if(!getSystemService(PowerManager.class).isInteractive()||getSystemService(KeyguardManager.class).isKeyguardLocked()){timer.postDelayed(loop,1500);return;}
+  IBridge a=remote;
+  if(a==null||!a.asBinder().isBinderAlive()){Toast.makeText(this,"Shizuku 已断开，监测已停止",Toast.LENGTH_SHORT).show();stopSelf();return;}
+  boolean th=root.thread&&!root.mini,pr=root.proc&&!root.mini,frames=file!=null||(prefs.getLong("fields",Sample.DEFAULT)&4097L)!=0;
+  long tick=SystemClock.elapsedRealtime();java.io.File current=file;
+  pool.execute(()->{
+   try{
+    Sample s=reader.take(a,pr,th,frames);
+    timer.post(()->{
+     if(closed)return;
+     root.push(s);
+     if(file!=null&&current==file){
+      try{s.time=SystemClock.elapsedRealtime()-start;writer.write(s.csv());writer.newLine();writer.flush();samples++;}
+      catch(Exception e){finishLog();Toast.makeText(this,"记录写入中断",Toast.LENGTH_SHORT).show();}
+     }
+    });
+   }catch(Exception ignored){}
+   timer.post(()->{if(!closed)timer.postDelayed(loop,Math.max(65,Sample.interval(prefs,1000)-(SystemClock.elapsedRealtime()-tick)));});
+  });
+ }
+ public void onDestroy(){closed=true;active=false;instance=null;finishLog();timer.removeCallbacksAndMessages(null);pool.shutdownNow();if(root!=null&&root.isAttachedToWindow())wm.removeView(root);stopForeground(STOP_FOREGROUND_REMOVE);remote=null;super.onDestroy();}
+}

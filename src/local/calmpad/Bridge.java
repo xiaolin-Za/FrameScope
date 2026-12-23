@@ -1,0 +1,164 @@
+package local.calmpad;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.regex.*;
+import android.os.Binder;
+
+public final class Bridge extends IBridge.Stub {
+ static final String OP="RUN_ANY_IN_BACKGROUND";
+ public Bridge(){}
+ public void destroy(){System.exit(0);}
+ static String exec(String...args)throws Exception{
+  Process p=new ProcessBuilder(args).redirectErrorStream(true).start();
+  FutureTask<String> ft=new FutureTask<>(()->{
+   BufferedReader in=new BufferedReader(new InputStreamReader(p.getInputStream()));
+   StringBuilder b=new StringBuilder();String s;
+   while((s=in.readLine())!=null){if(b.length()>2500000)throw new IOException();b.append(s).append('\n');}
+   return b.toString().trim();
+  });
+  new Thread(ft).start();
+  try{
+   if(!p.waitFor(args.length>1&&args[1].equals("compile")?180:15,TimeUnit.SECONDS))throw new IOException("系统响应超时");
+   String s=ft.get(2,TimeUnit.SECONDS);
+   if(p.exitValue()!=0||s.startsWith("Error")||s.contains("SecurityException")||s.startsWith("Exception"))throw new IOException("系统拒绝操作");
+   return s;
+  }finally{p.destroyForcibly();}
+ }
+ static String mode(String pkg)throws Exception{
+  String m=exec("cmd","appops","get","--user","0","--uid",pkg,OP);
+  if(m.contains("No operations.")&&m.contains("Default mode: allow"))return "default";
+  Matcher a=Pattern.compile("RUN_ANY_IN_BACKGROUND: (allow|ignore|default|deny)\\b").matcher(m);
+  return a.find()?a.group(1):"unknown";
+ }
+ static String activeApp="",layer="",layerApp="";static long layerAt;
+ static String frames(){
+  activeApp="";
+  try{
+   Matcher focus=Pattern.compile("mCurrentFocus=Window\\{[^\\n]*? u0 ([\\w.]+)/").matcher(exec("dumpsys","window","displays"));
+   if(!focus.find())return "-";
+   String pkg=activeApp=focus.group(1);
+   String best="";int rank=0;
+   if(pkg.equals(layerApp)&&System.nanoTime()-layerAt<3000000000L){best=layer;rank=1;}else for(String row:exec("dumpsys","SurfaceFlinger","--list").split("\n")){
+    if(!row.contains(pkg+"/"))continue;
+    Matcher m=Pattern.compile("(?:RequestedLayerState\\{)?(.+?#\\d+)(?:\\s|\\}|$)").matcher(row.trim());
+    if(!m.find())continue;
+    String name=m.group(1);
+    int score=name.contains("SurfaceView")?(name.contains("BLAST")?4:3):name.startsWith("VRI-")?2:0;
+    if(score>rank&&name.length()<300){rank=score;best=name;}
+   }
+   if(rank==0)return "-";if(rank>1){layer=best;layerApp=pkg;layerAt=System.nanoTime();}
+   String rows=exec("dumpsys","SurfaceFlinger","--latency",best);
+   long now=System.nanoTime(),first=Long.MAX_VALUE,last=0;int n=0;
+   for(String row:rows.split("\n")){
+    String[] token=row.trim().split("\\s+");if(token.length!=3)continue;
+    long t=Long.parseLong(token[1]);
+    if(t<=0||t>now||now-t>1100000000L)continue;
+    first=Math.min(first,t);last=Math.max(last,t);n++;
+   }
+   if(n<2||last-first<150000000||now-last>500000000)return "-";
+   double fps=(n-1)*1e9/(last-first);
+   return fps<=300?String.format(Locale.US,"%.2f",fps):"-";
+  }catch(Exception ignored){return "-";}
+ }
+
+
+ static String deviceSnapshot()throws Exception{return deviceSnapshot(true);}
+ static String deviceSnapshot(boolean tasks)throws Exception{
+  StringBuilder out=new StringBuilder();
+  try(BufferedReader in=new BufferedReader(new FileReader("/proc/stat"))){
+   for(int j=0;j<=8;j++){String s=in.readLine();if(s==null||!s.startsWith("cpu"))break;out.append(s).append('\n');}
+  }
+  for(int k=0;k<8;k++){
+   String dir="/sys/devices/system/cpu/cpu"+k+"/cpufreq/";
+   out.append("freq ").append(k).append(" ").append(line(dir+"scaling_cur_freq")).append(" ").append(line(dir+"scaling_min_freq")).append(" ").append(line(dir+"scaling_max_freq")).append('\n');
+  }
+  out.append("gpu ").append(line("/sys/class/kgsl/kgsl-3d0/gpubusy")).append('\n');
+  try(BufferedReader r=new BufferedReader(new FileReader("/proc/meminfo"))){
+   String s;while((s=r.readLine())!=null)if(s.startsWith("Swap")||s.startsWith("Mem"))out.append(s).append('\n');
+  }
+  String t=exec("dumpsys","thermalservice");
+  int start=t.indexOf("Current temperatures from HAL:");
+  if(start>=0){
+   Matcher m=Pattern.compile("mValue=([0-9.]+), mType=([01]), mName=(CPU|GPU)").matcher(t.substring(start));
+   Matcher extra=Pattern.compile("mValue=([0-9.]+), mType=\\d+, mName=(skin|ddr)\\b",Pattern.CASE_INSENSITIVE).matcher(t.substring(start));
+   while(extra.find())out.append(extra.group(2).toLowerCase(Locale.ROOT)).append(" ").append(extra.group(1)).append('\n');
+   while(m.find())out.append("thermal ").append(m.group(2)).append(" ").append(m.group(1)).append('\n');
+  }
+  if(!tasks)return out.toString();return out.append("===\n").append(exec("ps","-A","-o","PID,TIME+,NAME")).toString();
+ }
+
+ static boolean cache;
+ static String line(String path){
+  try(BufferedReader r=new BufferedReader(new FileReader(path))){return r.readLine();}catch(Exception e){return "-";}
+ }
+ static String sample(){
+  String p="/sys/devices/system/cpu/cpufreq/";
+  StringBuilder freqs=new StringBuilder();
+  for(int j=0;j<16;j++){
+   File dir=new File(p+"policy"+j);
+   if(dir.exists())freqs.append(line(dir+"/scaling_cur_freq")).append(" ");
+  }
+  StringBuilder info=new StringBuilder();
+  try(BufferedReader r=new BufferedReader(new FileReader("/proc/meminfo"))){
+   String s;while((s=r.readLine())!=null)if(s.matches("^(SwapTotal|SwapFree|Cached|MemAvailable):.*"))info.append(s).append(" ");
+  }catch(Exception ignored){}
+  return line("/proc/stat")+"\n"+freqs+"\n"+info;
+ }
+ public synchronized String call(int action,String pkg,int uid){
+  try{
+   if(android.os.Process.myUid()!=2000)return "仅支持 ADB 模式";
+   if(action==14){String fps=frames();return fps+"\n"+activeApp;}
+   if(action==15)return deviceSnapshot(false);
+   if(action==16){
+    if(!pkg.matches("[a-zA-Z][a-zA-Z0-9_.]+")||!pkg.equals(activeApp))return "";
+    String pid=exec("pidof",pkg).split(" ")[0];if(!pid.matches("[0-9]+"))return "";
+    return exec("ps","-T","-p",pid,"-o","TID,TIME+,CMD");
+   }
+   if(action==17||action==18){
+    String data=exec("dumpsys","activity",action==17?"activities":"services");
+    Matcher m=Pattern.compile(action==17?"ActivityRecord\\{\\S+ u0 ([\\w.$]+/[\\w.$]+)":"(?m)^\\s*\\* ServiceRecord\\{\\S+ u0 ([\\w.$]+/[\\w.$]+)").matcher(data);
+    Set<String> out=new TreeSet<>();while(m.find()&&out.size()<1500)out.add(m.group(1));return String.join("\n",out);
+   }
+   if(action==19){
+    String data=exec("dumpsys","thermalservice");int k=data.indexOf("Current temperatures from HAL:");
+    if(k<0)return "";Matcher m=Pattern.compile("mValue=([0-9.]+), mType=\\d+, mName=([\\w.-]+),").matcher(data.substring(k));
+    StringBuilder b=new StringBuilder();while(m.find())b.append(m.group(2)).append("  ").append(m.group(1)).append(" °C\n");return b.toString();
+   }
+   if(action==13)return deviceSnapshot();if(action==12)return frames(); if(action==11)return Frequency.trace();if(action==9)return exec("ps","-A","-o","UID,PID,PPID,RSS,STAT,NAME"); if(action==8)return sample(); if(action==10)return exec("dumpsys","thermalservice"); if(action==0)return exec("ps","-A","-o","UID,RSS")+"\n#\n"+exec("cmd","appops","query-op","--user","0",OP,"ignore");
+   if(uid<10000||uid>19999||!pkg.matches("[a-zA-Z][a-zA-Z0-9_.]+")||pkg.equals("local.calmpad")||pkg.equals("moe.shizuku.privileged.api"))return "受保护";
+   String list=exec("pm","list","packages","-3","-U","--user","0","--uid",String.valueOf(uid));
+   if(!list.equals("package:"+pkg+" uid:"+uid))return "包名变化或共享 UID";
+   if(action==5)return mode(pkg);
+   if(action!=6&&action!=7){
+    int state=Integer.parseInt(exec("cmd","activity","get-uid-state",String.valueOf(uid)).split(" ")[0]);
+    if(state<10||((action==2||action==3)&&state<15))return "跳过前台或重要服务";
+   }
+   if(action==20){String r=exec("pm","compile","-f","-m","speed",pkg);return r.contains("Success")?"OK":"系统未确认编译结果";}
+   if(action==1){exec("am","kill","--user","0",pkg);return "OK";}
+   if(action==2){exec("am","force-stop","--user","0",pkg);return "OK";}
+   if(action==3){
+    if(!cache)cache=exec("pm","help").contains("clear [--user USER_ID] [--cache-only] PACKAGE");
+    if(!cache)return "不支持仅清缓存";
+    return exec("pm","clear","--user","0","--cache-only",pkg).equals("Success")?"OK":"缓存清理未确认";
+   }
+   if(action==4||action==6||action==7){
+    String old=mode(pkg);
+    String next=action==4?"ignore":action==6?"default":"allow";
+    if(action==4&&!old.matches("default|allow"))return "已有策略，已跳过";
+    if(action!=4&&!old.equals("ignore"))return old.matches("allow|default")?"OK":"策略已变化";
+    exec("cmd","appops","set","--user","0","--uid",pkg,OP,next);
+    String now=mode(pkg);
+    return now.equals(next)||(action!=4&&now.matches("default|allow"))?"OK":"请核对系统策略";
+   }
+   return "不支持";
+  }catch(Exception e){return "操作未确认，请刷新检查";}
+ }
+}
+
+
+
+
+
+
+

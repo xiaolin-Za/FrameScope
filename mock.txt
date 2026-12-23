@@ -1,0 +1,30 @@
+
+static String value="default",last="";
+static int state=19;
+static boolean support=true;
+static String exec(String...args){
+ String q=String.join(" ",args);
+ if(q.startsWith("pm list"))return "package:sample.app uid:10200";
+ if(q.contains("get-uid-state"))return state+" (state)";
+ if(q.startsWith("cmd appops get"))return value.equals("default")?"No operations.\nDefault mode: allow":OP+": "+value;
+ if(q.startsWith("cmd appops set"))value=args[args.length-1];
+ if(q.equals("pm help"))return support?"clear [--user USER_ID] [--cache-only] PACKAGE":"";
+ last=q;return "Success";
+}
+public static void main(String[]args){
+ Bridge b=new Bridge();String p="sample.app";int u=10200;
+ assert b.call(4,p,u).equals("OK")&&value.equals("ignore");
+ assert !b.call(4,p,u).equals("OK");
+ assert b.call(6,p,u).equals("OK")&&value.equals("default");
+ value="allow";assert b.call(4,p,u).equals("OK");assert b.call(7,p,u).equals("OK")&&value.equals("allow");
+ state=2;for(int k=1;k<=4;k++)assert !b.call(k,p,u).equals("OK");
+ state=19;assert b.call(1,p,u).equals("OK")&&last.equals("am kill --user 0 sample.app");
+ assert b.call(2,p,u).equals("OK")&&last.equals("am force-stop --user 0 sample.app");
+ support=false;assert !b.call(3,p,u).equals("OK");
+ support=true;assert b.call(3,p,u).equals("OK")&&last.equals("pm clear --user 0 --cache-only sample.app");
+ assert !b.call(2,"sample.other",u).equals("OK");
+ assert !b.call(2,p,1000).equals("OK");
+ assert !b.call(2,"moe.shizuku.privileged.api",u).equals("OK");
+ System.out.println("Mock checks passed");
+}
+

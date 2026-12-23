@@ -1,0 +1,9 @@
+deps/
+build/
+*.apk
+*.apks
+*.idsig
+*.zip
+original-baseline.sha256
+qa-build/
+.gradle/
