@@ -19,6 +19,7 @@ foreach ($p in @('classes', 'dex')) {
 
 $source = @(
     (Join-Path $root 'src\local\calmpad\GpuEngine.java'),
+    (Join-Path $root 'src\local\calmpad\BatteryGauge.java'),
     (Join-Path $PSScriptRoot 'src\local\calmpad\bench\GpuBenchInstrumentation.java')
 )
 & (Join-Path $jdk 'bin\javac.exe') "-J-Dfile.encoding=UTF-8" -encoding UTF-8 -source 8 -target 8 `

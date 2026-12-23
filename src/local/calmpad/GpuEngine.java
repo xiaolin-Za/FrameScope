@@ -76,6 +76,55 @@ public final class GpuEngine implements AutoCloseable {
             "  }\n" +
             "}\n";
 
+    private static final String MATVEC_SHADER =
+            "#version 310 es\n" +
+            "precision highp float;\n" +
+            "precision highp int;\n" +
+            "layout(local_size_x = " + LOCAL_SIZE + ") in;\n" +
+            "layout(std430, binding = 0) writeonly buffer Out { vec4 data[]; };\n" +
+            "uniform uint iterations;\n" +
+            "void main() {\n" +
+            "  uint id = gl_GlobalInvocationID.x;\n" +
+            "  float s = float(id & 1023u) * 0.001f + 0.125f;\n" +
+            "  vec4 v = vec4(s, s + 0.11, s + 0.23, s + 0.35);\n" +
+            "  const mat4 m = mat4(\n" +
+            "    1.0009765625, 0.001953125, -0.001953125, 0.0009765625,\n" +
+            "    -0.001953125, 1.0009765625, 0.001953125, -0.0009765625,\n" +
+            "    0.001953125, -0.001953125, 1.0009765625, 0.0009765625,\n" +
+            "    -0.0009765625, 0.0009765625, 0.001953125, 1.0009765625);\n" +
+            "  for (uint i = 0u; i < iterations; ++i) {\n" +
+            "    v = m * v;\n" +
+            "  }\n" +
+            "  data[id] = v;\n" +
+            "}\n";
+
+    private static final String INT_SHADER =
+            "#version 310 es\n" +
+            "precision highp float;\n" +
+            "precision highp int;\n" +
+            "layout(local_size_x = " + LOCAL_SIZE + ") in;\n" +
+            "layout(std430, binding = 0) writeonly buffer Out { vec4 data[]; };\n" +
+            "uniform uint iterations;\n" +
+            "void main() {\n" +
+            "  uint id = gl_GlobalInvocationID.x;\n" +
+            "  uvec4 a0 = uvec4(id * 1664525u + 1013904223u, id * 1013904223u + 1664525u,\n" +
+            "                   id * 22695477u + 1u, id * 1103515245u + 12345u);\n" +
+            "  uvec4 a1 = a0 + uvec4(17u, 31u, 47u, 61u);\n" +
+            "  uvec4 a2 = a0 + uvec4(89u, 107u, 131u, 151u);\n" +
+            "  uvec4 a3 = a0 + uvec4(173u, 197u, 223u, 251u);\n" +
+            "  const uvec4 m = uvec4(1664525u, 22695477u, 1103515245u, 214013u);\n" +
+            "  const uvec4 c = uvec4(1013904223u, 1u, 12345u, 69069u);\n" +
+            "  for (uint i = 0u; i < iterations; ++i) {\n" +
+            "    a0 = a0 * m + c;\n" +
+            "    a1 = a1 * m + c;\n" +
+            "    a2 = a2 * m + c;\n" +
+            "    a3 = a3 * m + c;\n" +
+            "  }\n" +
+            "  uvec4 r = (a0 ^ a1) + (a2 ^ a3);\n" +
+            "  data[id] = vec4(float(r.x & 0xffffu) + 1.0, float(r.y & 0xffffu) + 1.0,\n" +
+            "                  float(r.z & 0xffffu) + 1.0, float(r.w & 0xffffu) + 1.0);\n" +
+            "}\n";
+
     public static final class Info {
         public String vendor = "";
         public String renderer = "";
@@ -104,8 +153,62 @@ public final class GpuEngine implements AutoCloseable {
     public static final class QuickResult {
         public ComputeResult fp32;
         public ComputeResult half;
+        public ComputeResult matrix;
+        public ComputeResult integer;
         public BandwidthResult bandwidth;
     }
+
+    /** Configurable stress kernel: operation, vector width and precision. */
+    public static final class Mode {
+        public final String op;
+        public final int width;
+        public final boolean half;
+
+        public Mode(String op, int width, boolean half) {
+            if (!("MADD".equals(op) || "MUL".equals(op) || "ADD".equals(op) || "MIX".equals(op))) {
+                throw new IllegalArgumentException("unknown operation: " + op);
+            }
+            if (width < 1 || width > 4) throw new IllegalArgumentException("unknown width");
+            this.op = op;
+            this.width = width;
+            this.half = half;
+        }
+
+        public int scalarOps() {
+            if ("MADD".equals(op)) return 2;
+            if ("MIX".equals(op)) return 3;
+            return 1;
+        }
+
+        public long opsPerRound() {
+            return (long) THREADS * ITERATIONS * width * 4L * scalarOps();
+        }
+
+        public String precisionLabel() {
+            return half ? "mediump" : "FP32";
+        }
+
+        public String widthLabel() {
+            return width == 1 ? "标量" : "vec" + width;
+        }
+
+        public String opLabel() {
+            if ("MADD".equals(op)) return "乘加 MADD";
+            if ("MUL".equals(op)) return "乘法 MUL";
+            if ("ADD".equals(op)) return "加法 ADD";
+            return "乘加+加";
+        }
+
+        public String label() {
+            return precisionLabel() + " · " + widthLabel() + " · " + opLabel();
+        }
+
+        public boolean isDefault() {
+            return !half && width == 4 && "MADD".equals(op);
+        }
+    }
+
+    public static final Mode DEFAULT_MODE = new Mode("MADD", 4, false);
 
     public static final class StressSample {
         public final long elapsedMs;
@@ -126,6 +229,7 @@ public final class GpuEngine implements AutoCloseable {
         public long durationMs;
         public boolean cancelled;
         public boolean verified;
+        public String modeLabel = DEFAULT_MODE.label();
     }
 
     public interface Callback {
@@ -153,8 +257,12 @@ public final class GpuEngine implements AutoCloseable {
     private int programFp32;
     private int programHalf;
     private int programCopy;
+    private int programMatvec;
+    private int programInt;
     private int uniformFp32 = -1;
     private int uniformHalf = -1;
+    private int uniformMatvec = -1;
+    private int uniformInt = -1;
     private final Info info = new Info();
     private boolean opened;
 
@@ -217,9 +325,13 @@ public final class GpuEngine implements AutoCloseable {
                     FP32_SHADER.replace("precision highp float;", "precision mediump float;"),
                     "半精度乘加着色器");
             programCopy = buildProgram(COPY_SHADER, "带宽拷贝着色器");
+            programMatvec = buildProgram(MATVEC_SHADER, "FP32 矩阵向量着色器");
+            programInt = buildProgram(INT_SHADER, "INT32 整数吞吐着色器");
             uniformFp32 = GLES31.glGetUniformLocation(programFp32, "iterations");
             uniformHalf = GLES31.glGetUniformLocation(programHalf, "iterations");
-            if (uniformFp32 < 0 || uniformHalf < 0) {
+            uniformMatvec = GLES31.glGetUniformLocation(programMatvec, "iterations");
+            uniformInt = GLES31.glGetUniformLocation(programInt, "iterations");
+            if (uniformFp32 < 0 || uniformHalf < 0 || uniformMatvec < 0 || uniformInt < 0) {
                 throw new GpuException("着色器接口不完整（iterations）");
             }
             checkGl("初始化算力内核");
@@ -240,10 +352,16 @@ public final class GpuEngine implements AutoCloseable {
         callbackStage(callback, 1);
         ComputeResult half = runCompute(programHalf, uniformHalf, 1, callback, cancel);
         callbackStage(callback, 2);
+        ComputeResult matrix = runCompute(programMatvec, uniformMatvec, 2, callback, cancel);
+        callbackStage(callback, 3);
+        ComputeResult integer = runCompute(programInt, uniformInt, 3, callback, cancel);
+        callbackStage(callback, 4);
         BandwidthResult bw = runBandwidth(callback, cancel);
         QuickResult result = new QuickResult();
         result.fp32 = fp32;
         result.half = half;
+        result.matrix = matrix;
+        result.integer = integer;
         result.bandwidth = bw;
         return result;
     }
@@ -359,7 +477,7 @@ public final class GpuEngine implements AutoCloseable {
                 long elapsed = Math.max(1L, System.nanoTime() - start);
                 checkGl("带宽测量");
                 passes[p] = (double) reps * perPass / elapsed;
-                callbackLive(callback, 2, passes[p]);
+                callbackLive(callback, 4, passes[p]);
             }
             double[] sorted = passes.clone();
             Arrays.sort(sorted);
@@ -386,10 +504,31 @@ public final class GpuEngine implements AutoCloseable {
 
     public StressResult runStress(long durationMs, Callback callback, AtomicBoolean cancel)
             throws Exception {
+        return runStress(DEFAULT_MODE, durationMs, callback, cancel);
+    }
+
+    public StressResult runStress(Mode mode, long durationMs, Callback callback,
+                                  AtomicBoolean cancel) throws Exception {
         ensureOpen();
+        if (mode == null) mode = DEFAULT_MODE;
         long durationNs = Math.max(500L, durationMs) * 1_000_000L;
         int buffer = 0;
+        int customProgram = 0;
         try {
+            int chosenProgram;
+            int chosenUniform;
+            long opsPerRound;
+            if (mode.isDefault()) {
+                chosenProgram = programFp32;
+                chosenUniform = uniformFp32;
+                opsPerRound = OPS_PER_ROUND;
+            } else {
+                customProgram = buildProgram(customShader(mode), "自定义算力着色器");
+                chosenProgram = customProgram;
+                chosenUniform = GLES31.glGetUniformLocation(chosenProgram, "iterations");
+                if (chosenUniform < 0) throw new GpuException("自定义着色器接口不完整");
+                opsPerRound = mode.opsPerRound();
+            }
             int[] ids = new int[1];
             GLES31.glGenBuffers(1, ids, 0);
             buffer = ids[0];
@@ -397,8 +536,8 @@ public final class GpuEngine implements AutoCloseable {
             GLES31.glBufferData(GLES31.GL_SHADER_STORAGE_BUFFER,
                     THREADS * 4 * 4, null, GLES31.GL_DYNAMIC_DRAW);
             GLES31.glBindBufferBase(GLES31.GL_SHADER_STORAGE_BUFFER, 0, buffer);
-            GLES31.glUseProgram(programFp32);
-            GLES31.glUniform1ui(uniformFp32, ITERATIONS);
+            GLES31.glUseProgram(chosenProgram);
+            GLES31.glUniform1ui(chosenUniform, ITERATIONS);
             clearGlErrors();
             for (int i = 0; i < 2; i++) dispatchComputeRound();
             checkGl("烤机预热");
@@ -406,6 +545,7 @@ public final class GpuEngine implements AutoCloseable {
             if (!verified) throw new GpuException("GPU 烤机结果未通过有限值校验");
             StressResult result = new StressResult();
             result.verified = verified;
+            result.modeLabel = mode.label();
             long start = System.nanoTime();
             long last = start;
             long windowOps = 0;
@@ -421,9 +561,9 @@ public final class GpuEngine implements AutoCloseable {
                 GLES31.glMemoryBarrier(GLES31.GL_SHADER_STORAGE_BARRIER_BIT);
                 GLES31.glFinish();
                 checkGl("持续烤机");
-                windowOps += OPS_PER_ROUND;
-                opsSinceCheck += OPS_PER_ROUND;
-                if (opsSinceCheck > 8L * OPS_PER_ROUND) {
+                windowOps += opsPerRound;
+                opsSinceCheck += opsPerRound;
+                if (opsSinceCheck > 8L * opsPerRound) {
                     verified = verified && verifyBuffer(buffer, THREADS);
                     opsSinceCheck = 0;
                 }
@@ -451,7 +591,85 @@ public final class GpuEngine implements AutoCloseable {
             return result;
         } finally {
             if (buffer != 0) GLES31.glDeleteBuffers(1, new int[]{buffer}, 0);
+            if (customProgram != 0) GLES20.glDeleteProgram(customProgram);
         }
+    }
+
+    private static String customShader(Mode mode) {
+        String vt = mode.width == 1 ? "float" : "vec" + mode.width;
+        String precision = mode.half ? "mediump" : "highp";
+        float[] mv = {1.001953125f, 0.998046875f, 1.0009765625f, 0.9990234375f};
+        float[] cv = {0.0009765625f, -0.0009765625f, 0.00048828125f, -0.00048828125f};
+        float[] dv = {0.000244140625f, -0.000244140625f, 0.0001220703125f, -0.0001220703125f};
+        float[][] seeds = {
+                {0.0f, 0.11f, 0.23f, 0.35f},
+                {0.07f, 0.17f, 0.29f, 0.41f},
+                {0.05f, 0.19f, 0.31f, 0.47f},
+                {0.09f, 0.21f, 0.33f, 0.43f}
+        };
+        StringBuilder s = new StringBuilder();
+        s.append("#version 310 es\n");
+        s.append("precision ").append(precision).append(" float;\n");
+        s.append("precision highp int;\n");
+        s.append("layout(local_size_x = ").append(LOCAL_SIZE).append(") in;\n");
+        s.append("layout(std430, binding = 0) writeonly buffer Out { vec4 data[]; };\n");
+        s.append("uniform uint iterations;\nvoid main() {\n");
+        s.append("  uint id = gl_GlobalInvocationID.x;\n");
+        s.append("  float s = float(id & 1023u) * 0.001f + 0.125f;\n");
+        for (int a = 0; a < 4; a++) {
+            s.append("  ").append(vt).append(" a").append(a).append(" = s + ")
+                    .append(vectorLiteral(seeds[a], mode.width)).append(";\n");
+        }
+        s.append("  const ").append(vt).append(" m = ")
+                .append(vectorLiteral(mv, mode.width)).append(";\n");
+        if (!"MUL".equals(mode.op)) {
+            s.append("  const ").append(vt).append(" c = ")
+                    .append(vectorLiteral(cv, mode.width)).append(";\n");
+        }
+        if ("MIX".equals(mode.op)) {
+            s.append("  const ").append(vt).append(" d = ")
+                    .append(vectorLiteral(dv, mode.width)).append(";\n");
+        }
+        s.append("  for (uint i = 0u; i < iterations; ++i) {\n");
+        for (int a = 0; a < 4; a++) {
+            if ("MADD".equals(mode.op)) {
+                s.append("    a").append(a).append(" = a").append(a).append(" * m + c;\n");
+            } else if ("MUL".equals(mode.op)) {
+                s.append("    a").append(a).append(" = a").append(a).append(" * m;\n");
+            } else if ("ADD".equals(mode.op)) {
+                s.append("    a").append(a).append(" = a").append(a).append(" + c;\n");
+            } else {
+                s.append("    a").append(a).append(" = a").append(a).append(" * m + c;\n");
+                s.append("    a").append(a).append(" = a").append(a).append(" + d;\n");
+            }
+        }
+        s.append("  }\n");
+        if (mode.width == 4) {
+            s.append("  data[id] = (a0 + a1) + (a2 + a3);\n");
+        } else if (mode.width == 3) {
+            s.append("  data[id] = vec4((a0 + a1) + (a2 + a3), 1.0);\n");
+        } else if (mode.width == 2) {
+            s.append("  data[id] = vec4((a0 + a1) + (a2 + a3), 0.0, 1.0);\n");
+        } else {
+            s.append("  data[id] = vec4((a0 + a1) + (a2 + a3), 0.0, 1.0, 0.0);\n");
+        }
+        s.append("}\n");
+        return s.toString();
+    }
+
+    private static String vectorLiteral(float[] all, int width) {
+        StringBuilder b = new StringBuilder();
+        if (width == 1) {
+            b.append(String.format(Locale.US, "%.10ff", all[0]));
+        } else {
+            b.append("vec").append(width).append("(");
+            for (int i = 0; i < width; i++) {
+                if (i > 0) b.append(", ");
+                b.append(String.format(Locale.US, "%.10ff", all[i]));
+            }
+            b.append(")");
+        }
+        return b.toString();
     }
 
     public static void finishStressStats(StressResult result) {
@@ -576,9 +794,11 @@ public final class GpuEngine implements AutoCloseable {
             if (programFp32 != 0) GLES20.glDeleteProgram(programFp32);
             if (programHalf != 0) GLES20.glDeleteProgram(programHalf);
             if (programCopy != 0) GLES20.glDeleteProgram(programCopy);
+            if (programMatvec != 0) GLES20.glDeleteProgram(programMatvec);
+            if (programInt != 0) GLES20.glDeleteProgram(programInt);
         } catch (Throwable ignored) {
         }
-        programFp32 = programHalf = programCopy = 0;
+        programFp32 = programHalf = programCopy = programMatvec = programInt = 0;
         try {
             if (display != EGL14.EGL_NO_DISPLAY) {
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE,

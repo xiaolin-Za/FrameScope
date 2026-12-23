@@ -291,3 +291,149 @@ class IgniteTrend extends View {
                 right, density * 17f, text);
     }
 }
+
+/**
+ * Compact last-60-sample chart used by the live hardware status card.
+ * Two independently coloured series share one scale; NaN breaks a line.
+ */
+class IgniteHistoryChart extends View {
+    static final int CAPACITY = 60;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF background = new RectF();
+    private final float[] a = new float[CAPACITY];
+    private final float[] b = new float[CAPACITY];
+    private final float density;
+    private final int colorA;
+    private final int colorB;
+    private final boolean power;
+    private int count;
+
+    IgniteHistoryChart(Context context, int colorA, int colorB, boolean power) {
+        super(context);
+        density = context.getResources().getDisplayMetrics().density;
+        this.colorA = colorA;
+        this.colorB = colorB;
+        this.power = power;
+    }
+
+    void add(float first, float second) {
+        if (count == CAPACITY) {
+            System.arraycopy(a, 1, a, 0, CAPACITY - 1);
+            System.arraycopy(b, 1, b, 0, CAPACITY - 1);
+            count--;
+        }
+        a[count] = first;
+        b[count] = second;
+        count++;
+        invalidate();
+    }
+
+    void clear() {
+        count = 0;
+        invalidate();
+    }
+
+    private static boolean finite(float value) {
+        return !Float.isNaN(value) && !Float.isInfinite(value);
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        float w = getWidth();
+        float h = getHeight();
+        background.set(0, 0, w, h);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(null);
+        paint.setColor(0x15ffffff);
+        canvas.drawRoundRect(background, density * 16f, density * 16f, paint);
+        float left = density * 11f;
+        float right = w - density * 11f;
+        float top = density * 24f;
+        float bottom = h - density * 12f;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(density * 1f);
+        paint.setColor(0x1fffffff);
+        for (int i = 0; i < 3; i++) {
+            float y = top + (bottom - top) * i / 2f;
+            canvas.drawLine(left, y, right, y, paint);
+        }
+        float min = Float.MAX_VALUE;
+        float max = -Float.MAX_VALUE;
+        for (int i = 0; i < count; i++) {
+            if (finite(a[i])) {
+                min = Math.min(min, a[i]);
+                max = Math.max(max, a[i]);
+            }
+            if (finite(b[i])) {
+                min = Math.min(min, b[i]);
+                max = Math.max(max, b[i]);
+            }
+        }
+        label.setStyle(Paint.Style.FILL);
+        label.setTextSize(density * 10f);
+        if (min == Float.MAX_VALUE) {
+            label.setColor(0x88c6d8d2);
+            label.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText("等待遥测采样…", w / 2f, bottom, label);
+            return;
+        }
+        if (power) {
+            min = 0f;
+            max = Math.max(1f, (float) Math.ceil(max * 1.15f));
+        } else {
+            float lo = (float) Math.floor(min - 1f);
+            float hi = (float) Math.ceil(max + 1f);
+            if (hi - lo < 4f) hi = lo + 4f;
+            min = lo;
+            max = hi;
+        }
+        float span = Math.max(0.001f, max - min);
+        label.setColor(0x88d7e6df);
+        label.setTextAlign(Paint.Align.RIGHT);
+        canvas.drawText(power ? String.format(Locale.US, "%.1f W", max)
+                : String.format(Locale.US, "%.1f °C", max), right, density * 14f, label);
+        label.setColor(0x66d7e6df);
+        canvas.drawText(power ? "0 W" : String.format(Locale.US, "%.1f °C", min),
+                right, h - density * 3f, label);
+        float step = (right - left) / (CAPACITY - 1f);
+        float startX = right - Math.max(0, count - 1) * step;
+        drawSeries(canvas, a, colorA, startX, step, left, right, top, bottom, min, span);
+        drawSeries(canvas, b, colorB, startX, step, left, right, top, bottom, min, span);
+    }
+
+    private void drawSeries(Canvas canvas, float[] values, int color, float startX, float step,
+                            float left, float right, float top, float bottom, float min, float span) {
+        Path path = new Path();
+        boolean drawing = false;
+        float lastX = 0;
+        float lastY = 0;
+        for (int i = 0; i < count; i++) {
+            if (!finite(values[i])) {
+                drawing = false;
+                continue;
+            }
+            float x = Math.max(left, Math.min(right, startX + i * step));
+            float y = bottom - (Math.max(min, Math.min(min + span, values[i])) - min) / span
+                    * (bottom - top);
+            if (!drawing) path.moveTo(x, y);
+            else path.lineTo(x, y);
+            drawing = true;
+            lastX = x;
+            lastY = y;
+        }
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(density * 2.1f);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setColor(color);
+        canvas.drawPath(path, paint);
+        if (drawing) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(color);
+            canvas.drawCircle(lastX, lastY, density * 3.4f, paint);
+            paint.setColor(0xfffffff5);
+            canvas.drawCircle(lastX, lastY, density * 1.35f, paint);
+        }
+    }
+}

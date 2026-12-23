@@ -1,14 +1,17 @@
-# 帧迹 3.1.0
+# 帧迹 3.2.0
 
 适配荣耀 MagicPad 3 Pro（YLP-W00，Android 17，MagicOS 11），仅管理主用户 0。独立编写，未复用 Scene 代码。无联网权限，不开机自启，不定时强停。仅在主动开启悬浮窗时进行跨应用采样。Shizuku 客户端依赖为 dev.rikka.shizuku 的 api、provider、shared、aidl 13.1.5，随附 MIT 许可。原项目 https://github.com/RikkaApps/Shizuku-API
 
-## 3.1.0 新增：算力测试
+## 3.2.0：算力测试扩展版
 
 顶部导航中间新增橙色「算力测试」入口；「监测」工作台底部的「应用与系统」里也保留同名入口。整个模块仍在同一个帧迹 APK 内，包名仍为 `local.calmpad`，不需要另装应用或申请新权限。详细说明见 [算力测试.md](算力测试.md)。
 
-- **一轮体检**：FP32 单精度算力、半精度 mediump 算力、共享内存拷贝带宽。每项预热后测三轮，取中位数并报告波动。
-- **稳定烤机**：可选 30 / 60 / 180 秒持续 FP32 负载，每 0.5 秒绘制算力曲线，结束后给出平均、峰值、尾段保持率和最高温度。
-- **实时遥测**：GPU / CPU 温度、GPU 负载、电池端功率与电池信息。GPU / CPU 数据复用帧迹的 Shizuku 连接；直接启动时仍显示电池信息。
+- **一轮体检**：五项基础测试——FP32 向量乘加、半精度 mediump、FP32 矩阵向量、INT32 整数吞吐、64 MiB 内存拷贝带宽。每项预热后测三轮，取中位数并报告波动与有限值校验。
+- **稳定烤机与自定义内核**：可选择 MADD / MUL / ADD / MADD+ADD，vec4 / vec3 / vec2 / 标量，FP32 / mediump，持续 30 / 60 / 180 秒。每 0.5 秒绘制算力曲线，结束后给出平均、峰值、尾段保持率和最高温度。
+- **硬件状态**：GPU / CPU 温度、GPU / CPU 负载、CPU 最高频、可用内存、放电功耗、充电功率、电池电压/电量/温度/供电状态。右侧同时绘制最近 60 秒的温度曲线和功率曲线。
+- **放电与充电分开**：按电池净电流方向拆分为「放电功耗」和「充电功率」两个互斥读数，不再把净功率取绝对值混在一起。功耗为电池侧净功率，不是充电器总输出或 GPU 独立功耗；测整机负载功耗应拔掉外接电源。
+- **功耗单位校正**：MagicOS 的 `CURRENT_NOW` 按 mA 上报，而 Android 文档为 µA；3.2.0 对已知荣耀系统特征并满足电荷计数异常的读数做 ×1000 校准，再算 V×I，避免原先功耗少 1000 倍。该校正只在新算力测试页生效，3.0.1 原有概览/电池统计代码保持不改。
+- **测试内容介绍**：一轮体检标题右侧有可点的「内容介绍」，页面右侧也保留完整说明卡，写清每项测试的用途、运算负载、计数口径与限制；专项烤机里实时显示当前内核及每轮运算量。
 - **测试档案**：成绩只保存在本机 `ignite` 偏好中，最多 20 条，界面显示最近 4 条；清空只影响算力测试档案。
 - 算力测试与原有应用管理、监测工作台、悬浮窗、录制和回放代码隔离。为增加入口只改了 `Main.java`、`Lab.java` 和清单；3.0.1 的既有逻辑未重写。
 
@@ -43,8 +46,8 @@ Windows PowerShell 7，JDK 17。设置 JAVA_HOME 指向 JDK 根目录。放入 G
 ```powershell
 adb shell am instrument -w -e mode quick local.calmpad.bench/.GpuBenchInstrumentation
 adb shell am instrument -w -e mode stress -e stress_ms 3000 local.calmpad.bench/.GpuBenchInstrumentation
+adb shell am instrument -w -e mode stress -e stress_ms 1800 -e kernel_op MUL -e kernel_width 4 -e kernel_half true local.calmpad.bench/.GpuBenchInstrumentation
+adb shell am instrument -w -e mode battery local.calmpad.bench/.GpuBenchInstrumentation
 ```
 
 首次构建自动生成本机签名密钥，密码由当前 Windows 用户 DPAPI 保护。源代码压缩包不含签名密钥。在原始工作目录保留 build/local.p12 和 build/key.dpapi 才能以相同签名覆盖更新。更换签名前请先恢复后台策略。
-
-
