@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="local.calmpad.bench">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
+    <application android:label="燃点自检" />
+    <instrumentation
+        android:name="local.calmpad.bench.GpuBenchInstrumentation"
+        android:targetPackage="local.calmpad" />
+</manifest>

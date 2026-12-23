@@ -101,6 +101,7 @@ class Lab {
   LinearLayout temp=row(right);btn(temp,"传感器",false,()->inspect(19));btn(temp,"温度告警",false,this::warnings);
   txt(right,"统计覆盖录制期间。温度告警只改变面板提示，不修改系统温控。",13,false);
   LinearLayout tools=card(root);txt(tools,"应用与系统",17,true);LinearLayout t=row(tools);
+  btn(t,"算力测试",true,()->{GpuLabActivity.bridge=a.api;a.startActivity(new Intent(a,GpuLabActivity.class));});
   btn(t,"应用管理",false,()->a.go(1));btn(t,"进程管理",false,()->a.go(2));btn(t,"活动",false,()->inspect(17));btn(t,"服务",false,()->inspect(18));btn(t,"强制编译",false,this::compile);
  }
  void warnings(){
@@ -221,4 +222,3 @@ class Lab {
   });
  }
 }
-

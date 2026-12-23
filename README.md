@@ -1,6 +1,16 @@
-# 帧迹 2.2
+# 帧迹 3.1.0
 
 适配荣耀 MagicPad 3 Pro（YLP-W00，Android 17，MagicOS 11），仅管理主用户 0。独立编写，未复用 Scene 代码。无联网权限，不开机自启，不定时强停。仅在主动开启悬浮窗时进行跨应用采样。Shizuku 客户端依赖为 dev.rikka.shizuku 的 api、provider、shared、aidl 13.1.5，随附 MIT 许可。原项目 https://github.com/RikkaApps/Shizuku-API
+
+## 3.1.0 新增：算力测试
+
+顶部导航中间新增橙色「算力测试」入口；「监测」工作台底部的「应用与系统」里也保留同名入口。整个模块仍在同一个帧迹 APK 内，包名仍为 `local.calmpad`，不需要另装应用或申请新权限。详细说明见 [算力测试.md](算力测试.md)。
+
+- **一轮体检**：FP32 单精度算力、半精度 mediump 算力、共享内存拷贝带宽。每项预热后测三轮，取中位数并报告波动。
+- **稳定烤机**：可选 30 / 60 / 180 秒持续 FP32 负载，每 0.5 秒绘制算力曲线，结束后给出平均、峰值、尾段保持率和最高温度。
+- **实时遥测**：GPU / CPU 温度、GPU 负载、电池端功率与电池信息。GPU / CPU 数据复用帧迹的 Shizuku 连接；直接启动时仍显示电池信息。
+- **测试档案**：成绩只保存在本机 `ignite` 偏好中，最多 20 条，界面显示最近 4 条；清空只影响算力测试档案。
+- 算力测试与原有应用管理、监测工作台、悬浮窗、录制和回放代码隔离。为增加入口只改了 `Main.java`、`Lab.java` 和清单；3.0.1 的既有逻辑未重写。
 
 ## 平板横屏布局
 
@@ -28,8 +38,13 @@
 
 Windows PowerShell 7，JDK 17。设置 JAVA_HOME 指向 JDK 根目录。放入 Google Android SDK Platform 35 的 android-35 目录及 Build Tools 35 的 android-15 目录到 deps，确保 deps/android-35/android.jar 和 deps/android-15/aapt2.exe 存在。依赖 JAR 已随源码附带，来源为 Maven Central 对应 AAR 内的 classes.jar。运行 ./test.ps1 执行模拟测试，./build.ps1 编译及签名。AndroidX 注解不参与运行，编译器可能给出缺少注解和弃用提示。
 
+算力测试的离屏自检在 `qa/` 中，不属于主 APK：`qa/src/local/calmpad/bench/GpuBenchInstrumentation.java` 会在后台创建独立 EGL 上下文并调用 `GpuEngine`，不打开界面、不抢前台。先运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\qa\build-qa.ps1` 生成 `qa-build\ignite-check.apk`，用 `adb install -r .\qa-build\ignite-check.apk` 安装后运行：
+
+```powershell
+adb shell am instrument -w -e mode quick local.calmpad.bench/.GpuBenchInstrumentation
+adb shell am instrument -w -e mode stress -e stress_ms 3000 local.calmpad.bench/.GpuBenchInstrumentation
+```
+
 首次构建自动生成本机签名密钥，密码由当前 Windows 用户 DPAPI 保护。源代码压缩包不含签名密钥。在原始工作目录保留 build/local.p12 和 build/key.dpapi 才能以相同签名覆盖更新。更换签名前请先恢复后台策略。
-
-
 
 

@@ -6,4 +6,5 @@ build/
 *.zip
 original-baseline.sha256
 qa-build/
+release/
 .gradle/

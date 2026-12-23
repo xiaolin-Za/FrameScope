@@ -79,7 +79,7 @@ public class Main extends Activity {
  }
  public void onCreate(Bundle b){
   super.onCreate(b);pref=getSharedPreferences("rules",0);
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(10);
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(11);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -91,7 +91,16 @@ public class Main extends Activity {
    add(top,logo,38,38,0,7);add(top,txt("帧迹",24,INK,true),getResources().getConfiguration().screenWidthDp>880?115:60,50,0,3);
   }
   for(int n=0;n<8;n++){
-   int k=n;if(n==4&&!small)add(top,new View(this),0,1,1,0);
+   int k=n;
+   if(n==4&&!small){
+    add(top,new View(this),0,1,1,0);
+    if(getResources().getConfiguration().screenWidthDp>=1060){
+     TextView ignite=button("算力测试",0xffffaa63,0xff143b33,v->{GpuLabActivity.bridge=api;startActivity(new Intent(Main.this,GpuLabActivity.class));});
+     ignite.setContentDescription("打开算力测试");
+     ignite.setElevation(d(2));
+     add(top,ignite,104,44,0,5);
+    }
+   }
    iconsBar[n]=new TabIcon(this,n,labels[n]);iconsBar[n].setOnClickListener(v->{if(k<=5)go(k);else if(k==7){go(5);lab.records();}else settings();});
    add(top,iconsBar[n],small?0:n<4?(getResources().getConfiguration().screenWidthDp>880?91:64):n==5?98:68,small?57:68,small?1:0,0);
   }
@@ -532,7 +541,7 @@ public class Main extends Activity {
  }
  void settings(){
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","打开 Scene","操作记录","使用说明"};
-  new AlertDialog.Builder(this).setTitle("帧迹  3.0.1").setItems(menu,(dialog,n)->{
+  new AlertDialog.Builder(this).setTitle("帧迹  3.1.0").setItems(menu,(dialog,n)->{
    switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:launchScene();break;case 3:report("操作记录",pref.getString("log","暂无记录"));break;case 4:help();break;}
   }).show();
  }
@@ -544,5 +553,3 @@ public class Main extends Activity {
  protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(req==91&&res==RESULT_OK&&data!=null&&data.getData()!=null)lab.export(data.getData());}
  @Override public void onBackPressed(){if(page==5&&lab.root.getChildCount()>0&&!lab.atHome)lab.home();else if(page!=0)go(0);else super.onBackPressed();}
 }
-
-
