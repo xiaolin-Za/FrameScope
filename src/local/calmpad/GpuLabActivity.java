@@ -10,6 +10,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.hardware.display.DisplayManager;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,6 +19,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.Display;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -25,6 +27,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -79,6 +82,16 @@ public class GpuLabActivity extends Activity {
     private static final int[] WIDTHS = {4, 3, 2, 1};
     private static final String[] QUICK_CAPTIONS =
             {"FP32 单精度", "半精度 mediump", "FP32 矩阵向量", "INT32 整数", "内存带宽"};
+    private static final String[] HW_TITLES = {
+            "GPU 温度", "CPU 温度", "GPU 负载", "CPU 负载", "CPU 最高频", "可用内存",
+            "放电功耗", "充电功率", "电池电量", "电池温度", "电池电压", "电池电流",
+            "屏幕刷新率", "温度曲线（GPU / CPU）", "功率曲线（放电 / 充电）"
+    };
+    private static final int HW_METRIC_COUNT = 13;
+    private static final long DEFAULT_HW_MASK = 0xffL | (1L << 13) | (1L << 14);
+    private static final int[] HW_REFRESH_MS = {500, 1000, 2000, 5000};
+    private static final String[] HW_REFRESH_LABELS =
+            {"0.5 秒 · 高频", "1 秒 · 默认", "2 秒", "5 秒"};
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final AtomicBoolean cancel = new AtomicBoolean(false);
@@ -118,6 +131,8 @@ public class GpuLabActivity extends Activity {
     private int runMinBattery = 101;
     private long prevCpuTotal;
     private long prevCpuIdle;
+    private long hwMask = DEFAULT_HW_MASK;
+    private int hwRefreshMs = 1000;
 
     private IgniteDial dial;
     private TextView heroNumber;
@@ -139,14 +154,13 @@ public class GpuLabActivity extends Activity {
     private ProgressBar stressProgress;
     private IgniteTrend stressChart;
     private final TextView[] durationChips = new TextView[DURATIONS.length];
-    private TextView gpuTempVal;
-    private TextView cpuTempVal;
-    private TextView gpuLoadVal;
-    private TextView cpuLoadVal;
-    private TextView cpuFreqVal;
-    private TextView memAvailVal;
-    private TextView dischargeVal;
-    private TextView chargeVal;
+    private final TextView[] hwValues = new TextView[HW_METRIC_COUNT];
+    private LinearLayout hwGrid;
+    private LinearLayout tempChartBlock;
+    private LinearLayout powerChartBlock;
+    private TextView tempChartTitle;
+    private TextView powerChartTitle;
+    private TextView refreshButton;
     private TextView battDetailVal;
     private TextView powerHintVal;
     private TextView telemetrySource;
@@ -175,6 +189,7 @@ public class GpuLabActivity extends Activity {
         float cpuMaxGhz = -1;
         float memAvailGiB = -1;
         float memTotalGiB = -1;
+        float refreshHz = -1;
         float batteryTemp = -1;
         float batteryPct = -1;
         float batteryVoltage = -1;
@@ -262,6 +277,7 @@ public class GpuLabActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        loadHardwarePrefs();
         loadHistory();
         buildUi();
         renderHistory();
@@ -798,63 +814,243 @@ public class GpuLabActivity extends Activity {
         card.setPadding(dp(20), dp(17), dp(20), dp(17));
         LinearLayout head = rowBox();
         add(head, text("硬件状态", 21, 0xfff7fff8, true), 0, -2, 1);
-        telemetrySource = text("正在读取…", 11, 0xffa9c9bd, true);
-        add(head, telemetrySource, -2, -2, 0);
-        addM(card, head, -1, -2, 0, 0, 0, 0, 3);
-        addM(card, text("温度、负载、频率、内存与电池净功率 · 每秒刷新", 12, 0xff9ebdb3, false),
-                -1, -2, 0, 0, 0, 0, 9);
-        gpuTempVal = text("—", 21, 0xfff7fff8, true);
-        cpuTempVal = text("—", 21, 0xfff7fff8, true);
-        gpuLoadVal = text("—", 21, 0xfff7fff8, true);
-        cpuLoadVal = text("—", 21, 0xfff7fff8, true);
-        cpuFreqVal = text("—", 21, 0xfff7fff8, true);
-        memAvailVal = text("—", 21, 0xfff7fff8, true);
-        dischargeVal = text("—", 21, 0xffffb47d, true);
-        chargeVal = text("—", 21, 0xff8be2f4, true);
-        LinearLayout row1 = rowBox();
-        row1.setGravity(Gravity.TOP);
-        add(row1, metricTile("GPU 温度", gpuTempVal, 0x1dffffff), 0, -2, 1);
-        addM(row1, metricTile("CPU 温度", cpuTempVal, 0x1dffffff), 0, -2, 1, 8, 0, 0, 0);
-        addM(card, row1, -1, -2, 0, 0, 0, 0, 0);
-        LinearLayout row2 = rowBox();
-        row2.setGravity(Gravity.TOP);
-        add(row2, metricTile("GPU 负载", gpuLoadVal, 0x1dffffff), 0, -2, 1);
-        addM(row2, metricTile("CPU 负载", cpuLoadVal, 0x1dffffff), 0, -2, 1, 8, 0, 0, 0);
-        addM(card, row2, -1, -2, 0, 0, 8, 0, 0);
-        LinearLayout row3 = rowBox();
-        row3.setGravity(Gravity.TOP);
-        add(row3, metricTile("CPU 最高频", cpuFreqVal, 0x1dffffff), 0, -2, 1);
-        addM(row3, metricTile("可用内存", memAvailVal, 0x1dffffff), 0, -2, 1, 8, 0, 0, 0);
-        addM(card, row3, -1, -2, 0, 0, 8, 0, 0);
-        LinearLayout row4 = rowBox();
-        row4.setGravity(Gravity.TOP);
-        add(row4, metricTile("放电功耗", dischargeVal, 0x22ff9c63), 0, -2, 1);
-        addM(row4, metricTile("充电功率", chargeVal, 0x1c79d9f2), 0, -2, 1, 8, 0, 0, 0);
-        addM(card, row4, -1, -2, 0, 0, 8, 0, 0);
+        TextView customize = text("自选指标 ›", 11, 0xffffd0a6, true);
+        customize.setGravity(Gravity.CENTER);
+        customize.setPadding(dp(10), dp(5), dp(10), dp(5));
+        customize.setBackground(rounded(0x22ffffff, 12));
+        customize.setOnClickListener(v -> chooseHardwareFields());
+        add(head, customize, -2, -2, 0);
+        addM(card, head, -1, -2, 0, 0, 0, 0, 1);
+        LinearLayout statusRow = rowBox();
+        telemetrySource = text("数据等待中…", 11.5f, 0xff9ebdb3, false);
+        add(statusRow, telemetrySource, 0, -2, 1);
+        refreshButton = text("", 10.5f, 0xffffd0a6, true);
+        refreshButton.setGravity(Gravity.CENTER);
+        refreshButton.setPadding(dp(9), dp(4), dp(9), dp(4));
+        refreshButton.setBackground(rounded(0x22ffffff, 12));
+        refreshButton.setOnClickListener(v -> chooseRefreshRate());
+        addM(statusRow, refreshButton, -2, -2, 0, 6, 0, 0, 0);
+        addM(card, statusRow, -1, -2, 0, 0, 0, 0, 8);
+        hwGrid = colBox();
+        hwGrid.setGravity(Gravity.TOP);
+        add(card, hwGrid, -1, -2, 0);
         battDetailVal = text("电池信息等待中…", 11.5f, 0xffa9c9bd, false);
         addM(card, battDetailVal, -1, -2, 0, 0, 10, 0, 0);
         powerHintVal = text("电池净功率按电流方向拆成放电与充电两项。", 11, 0xff91b6aa, false);
         powerHintVal.setLineSpacing(dp(2), 1.12f);
         addM(card, powerHintVal, -1, -2, 0, 0, 4, 0, 0);
+        tempChartBlock = colBox();
+        tempChartBlock.setGravity(Gravity.TOP);
         LinearLayout tempHead = rowBox();
-        add(tempHead, text("温度曲线 · 最近 60 秒", 12, 0xfff4fff9, true), 0, -2, 1);
+        tempChartTitle = text("温度曲线", 12, 0xfff4fff9, true);
+        add(tempHead, tempChartTitle, 0, -2, 1);
         gpuLegend = text("GPU —", 10.5f, ORANGE, true);
         cpuLegend = text("CPU —", 10.5f, 0xff8debd0, true);
         add(tempHead, gpuLegend, -2, -2, 0);
         addM(tempHead, cpuLegend, -2, -2, 0, 8, 0, 0, 0);
-        addM(card, tempHead, -1, -2, 0, 0, 12, 0, 0);
+        add(tempChartBlock, tempHead, -1, -2, 0);
         tempChart = new IgniteHistoryChart(this, ORANGE, 0xff8debd0, false);
-        addM(card, tempChart, -1, dp(102), 0, 0, 5, 0, 0);
+        addM(tempChartBlock, tempChart, -1, dp(102), 0, 0, 5, 0, 0);
+        addM(card, tempChartBlock, -1, -2, 0, 0, 12, 0, 0);
+        powerChartBlock = colBox();
+        powerChartBlock.setGravity(Gravity.TOP);
         LinearLayout powerHead = rowBox();
-        add(powerHead, text("功率曲线 · 最近 60 秒", 12, 0xfff4fff9, true), 0, -2, 1);
+        powerChartTitle = text("功率曲线", 12, 0xfff4fff9, true);
+        add(powerHead, powerChartTitle, 0, -2, 1);
         dischargeLegend = text("放电 —", 10.5f, 0xffffb47d, true);
         chargeLegend = text("充电 —", 10.5f, 0xff8be2f4, true);
         add(powerHead, dischargeLegend, -2, -2, 0);
         addM(powerHead, chargeLegend, -2, -2, 0, 8, 0, 0, 0);
-        addM(card, powerHead, -1, -2, 0, 0, 10, 0, 0);
+        add(powerChartBlock, powerHead, -1, -2, 0);
         powerChart = new IgniteHistoryChart(this, 0xffffa15c, 0xff75d9f0, true);
-        addM(card, powerChart, -1, dp(102), 0, 0, 5, 0, 0);
+        addM(powerChartBlock, powerChart, -1, dp(102), 0, 0, 5, 0, 0);
+        addM(card, powerChartBlock, -1, -2, 0, 0, 10, 0, 0);
+        updateRefreshButton();
+        rebuildHardwareSection();
         return card;
+    }
+
+    private void loadHardwarePrefs() {
+        long valid = (1L << HW_TITLES.length) - 1L;
+        long stored = prefs.getLong("hw_fields", DEFAULT_HW_MASK) & valid;
+        hwMask = stored == 0L ? DEFAULT_HW_MASK : stored;
+        int ms = prefs.getInt("hw_refresh_ms", 1000);
+        boolean allowed = false;
+        for (int value : HW_REFRESH_MS) if (value == ms) allowed = true;
+        hwRefreshMs = allowed ? ms : 1000;
+    }
+
+    private void chooseHardwareFields() {
+        final long[] mask = {hwMask};
+        final boolean[] checked = new boolean[HW_TITLES.length];
+        for (int i = 0; i < checked.length; i++) checked[i] = (mask[0] & (1L << i)) != 0;
+        new AlertDialog.Builder(this)
+                .setTitle("自选硬件状态（可多选）")
+                .setMultiChoiceItems(HW_TITLES, checked, (dialog, which, on) -> {
+                    if (on) mask[0] |= 1L << which;
+                    else mask[0] &= ~(1L << which);
+                })
+                .setPositiveButton("应用", (dialog, which) -> {
+                    if (mask[0] == 0L) {
+                        Toast.makeText(this, "至少保留一项", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    hwMask = mask[0];
+                    prefs.edit().putLong("hw_fields", hwMask).apply();
+                    rebuildHardwareSection();
+                })
+                .setNeutralButton("恢复默认", (dialog, which) -> {
+                    hwMask = DEFAULT_HW_MASK;
+                    prefs.edit().putLong("hw_fields", hwMask).apply();
+                    rebuildHardwareSection();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void chooseRefreshRate() {
+        int current = 1;
+        for (int i = 0; i < HW_REFRESH_MS.length; i++) {
+            if (HW_REFRESH_MS[i] == hwRefreshMs) current = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("硬件状态刷新间隔")
+                .setSingleChoiceItems(HW_REFRESH_LABELS, current, (dialog, which) -> {
+                    dialog.dismiss();
+                    setHardwareRefresh(HW_REFRESH_MS[which]);
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void setHardwareRefresh(int ms) {
+        hwRefreshMs = ms;
+        prefs.edit().putInt("hw_refresh_ms", ms).apply();
+        updateRefreshButton();
+        updateChartVisibility();
+        ui.removeCallbacks(telemetryTick);
+        if (telemetryRunning) ui.post(telemetryTick);
+    }
+
+    private void updateRefreshButton() {
+        if (refreshButton == null) return;
+        String label = hwRefreshMs == 500 ? "0.5 秒 · 高频"
+                : hwRefreshMs == 1000 ? "1 秒 · 默认" : (hwRefreshMs / 1000) + " 秒";
+        refreshButton.setText("刷新 " + label + " ▾");
+    }
+
+    private void updateChartVisibility() {
+        if (tempChartBlock == null || powerChartBlock == null) return;
+        tempChartBlock.setVisibility((hwMask & (1L << 13)) != 0 ? View.VISIBLE : View.GONE);
+        powerChartBlock.setVisibility((hwMask & (1L << 14)) != 0 ? View.VISIBLE : View.GONE);
+        int windowSeconds = Math.round(hwRefreshMs * IgniteHistoryChart.CAPACITY / 1000f);
+        tempChartTitle.setText("温度曲线 · 最近 " + windowSeconds + " 秒");
+        powerChartTitle.setText("功率曲线 · 最近 " + windowSeconds + " 秒");
+    }
+
+    private static int hwBackground(int id) {
+        if (id == 6) return 0x22ff9c63;
+        if (id == 7) return 0x1c79d9f2;
+        return 0x1dffffff;
+    }
+
+    private static int hwTextColor(int id) {
+        if (id == 6) return 0xffffb47d;
+        if (id == 7) return 0xff8be2f4;
+        return 0xfff7fff8;
+    }
+
+    private void rebuildHardwareSection() {
+        if (hwGrid == null) return;
+        hwGrid.removeAllViews();
+        for (int i = 0; i < hwValues.length; i++) hwValues[i] = null;
+        int pending = -1;
+        for (int id = 0; id < HW_METRIC_COUNT; id++) {
+            if ((hwMask & (1L << id)) == 0) continue;
+            TextView value = text("—", 21, hwTextColor(id), true);
+            hwValues[id] = value;
+            if (pending < 0) {
+                pending = id;
+            } else {
+                addHwRow(pending, id);
+                pending = -1;
+            }
+        }
+        if (pending >= 0) addHwRow(pending, -1);
+        updateChartVisibility();
+        updateHardwareValues(latest);
+    }
+
+    private void addHwRow(int first, int second) {
+        LinearLayout row = rowBox();
+        row.setGravity(Gravity.TOP);
+        add(row, metricTile(HW_TITLES[first], hwValues[first], hwBackground(first)), 0, -2, 1);
+        if (second >= 0) {
+            addM(row, metricTile(HW_TITLES[second], hwValues[second], hwBackground(second)),
+                    0, -2, 1, 8, 0, 0, 0);
+        } else {
+            addM(row, new View(this), 0, 1, 1, 8, 0, 0, 0);
+        }
+        addM(hwGrid, row, -1, -2, 0, 0, hwGrid.getChildCount() == 0 ? 0 : 8, 0, 0);
+    }
+
+    private void updateHardwareValues(Telemetry t) {
+        for (int i = 0; i < HW_METRIC_COUNT; i++) {
+            if (hwValues[i] == null) continue;
+            String value;
+            switch (i) {
+                case 0:
+                    value = temp(t.gpuTemp);
+                    hwValues[i].setTextColor(t.gpuTemp >= 85f ? 0xffff9a7a : hwTextColor(i));
+                    break;
+                case 1:
+                    value = temp(t.cpuTemp);
+                    hwValues[i].setTextColor(t.cpuTemp >= 85f ? 0xffff9a7a : hwTextColor(i));
+                    break;
+                case 2:
+                    value = percent(t.gpuLoad);
+                    break;
+                case 3:
+                    value = percent(t.cpuLoad);
+                    break;
+                case 4:
+                    value = t.cpuMaxGhz >= 0
+                            ? String.format(Locale.US, "%.2f GHz", t.cpuMaxGhz) : "—";
+                    break;
+                case 5:
+                    value = t.memAvailGiB >= 0
+                            ? String.format(Locale.US, "%.2f GiB", t.memAvailGiB) : "—";
+                    break;
+                case 6:
+                    value = Double.isFinite(t.dischargeW) ? power(t.dischargeW) : "—";
+                    break;
+                case 7:
+                    value = Double.isFinite(t.chargeW) ? power(t.chargeW) : "—";
+                    break;
+                case 8:
+                    value = t.batteryPct >= 0
+                            ? String.format(Locale.US, "%.0f%%", t.batteryPct) : "—";
+                    break;
+                case 9:
+                    value = temp(t.batteryTemp);
+                    break;
+                case 10:
+                    value = t.batteryVoltage > 0
+                            ? String.format(Locale.US, "%.2f V", t.batteryVoltage) : "—";
+                    break;
+                case 11:
+                    value = Double.isFinite(t.currentMa)
+                            ? String.format(Locale.US, "%+.0f mA", t.currentMa) : "—";
+                    break;
+                case 12:
+                    value = t.refreshHz > 0
+                            ? String.format(Locale.US, "%.0f Hz", t.refreshHz) : "—";
+                    break;
+                default:
+                    value = "—";
+            }
+            hwValues[i].setText(value);
+        }
     }
 
     private LinearLayout buildHistoryCard() {
@@ -1340,7 +1536,7 @@ public class GpuLabActivity extends Activity {
                     });
                 });
             }
-            ui.postDelayed(this, 1000);
+            ui.postDelayed(this, Math.max(250, hwRefreshMs));
         }
     };
 
@@ -1358,6 +1554,12 @@ public class GpuLabActivity extends Activity {
         out.dischargeW = battery.dischargeW;
         out.chargeW = battery.chargeW;
         out.unitCalibrated = battery.unitCalibrated;
+        try {
+            DisplayManager dm = getSystemService(DisplayManager.class);
+            Display display = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
+            if (display != null) out.refreshHz = display.getRefreshRate();
+        } catch (Throwable ignored) {
+        }
         IBridge api = bridge;
         if (api != null) {
             try {
@@ -1431,7 +1633,7 @@ public class GpuLabActivity extends Activity {
     }
 
     private void applyTelemetry(Telemetry t) {
-        if (gpuTempVal == null) return;
+        if (telemetrySource == null) return;
         if (t.atMs > 0) {
             if (tempChart != null) {
                 tempChart.add(t.gpuTemp >= 0 ? t.gpuTemp : Float.NaN,
@@ -1442,18 +1644,9 @@ public class GpuLabActivity extends Activity {
                         Double.isFinite(t.chargeW) ? (float) t.chargeW : Float.NaN);
             }
         }
-        gpuTempVal.setText(temp(t.gpuTemp));
-        cpuTempVal.setText(temp(t.cpuTemp));
-        gpuLoadVal.setText(percent(t.gpuLoad));
-        cpuLoadVal.setText(percent(t.cpuLoad));
-        cpuFreqVal.setText(t.cpuMaxGhz >= 0
-                ? String.format(Locale.US, "%.2f GHz", t.cpuMaxGhz) : "—");
-        memAvailVal.setText(t.memAvailGiB >= 0
-                ? String.format(Locale.US, "%.2f GiB", t.memAvailGiB) : "—");
+        updateHardwareValues(t);
         String discharge = Double.isFinite(t.dischargeW) ? power(t.dischargeW) : "—";
         String charge = Double.isFinite(t.chargeW) ? power(t.chargeW) : "—";
-        dischargeVal.setText(discharge);
-        chargeVal.setText(charge);
         gpuLegend.setText("GPU " + temp(t.gpuTemp));
         cpuLegend.setText("CPU " + temp(t.cpuTemp));
         dischargeLegend.setText("放电 " + discharge);
@@ -1491,8 +1684,9 @@ public class GpuLabActivity extends Activity {
         hint += " 要测负载功耗，请拔掉外接电源。";
         if (t.unitCalibrated) hint = "已校准 MagicOS 的 mA 上报。" + hint;
         powerHintVal.setText(hint);
-        telemetrySource.setText(!t.hasBridge ? "仅电池 · Shizuku 未连接"
-                : t.unitCalibrated ? "Shizuku · 每秒刷新 · 已校准" : "Shizuku · 每秒刷新");
+        telemetrySource.setText(t.atMs == 0 ? "数据等待中…"
+                : !t.hasBridge ? "仅电池 · Shizuku 未连接"
+                : t.unitCalibrated ? "Shizuku · 已校准" : "Shizuku 遥测");
         telemetrySource.setTextColor(t.hasBridge ? 0xffa9e9d5 : 0xffffc09a);
     }
 
