@@ -3,9 +3,18 @@ package local.calmpad.bench;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.os.Bundle;
+import android.os.OutcomeReceiver;
+import android.os.PowerMonitor;
+import android.os.PowerMonitorReadings;
+import android.os.health.SystemHealthManager;
 import android.util.Log;
 
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import local.calmpad.BatteryGauge;
@@ -45,7 +54,9 @@ public class GpuBenchInstrumentation extends Instrumentation {
                 out.putInt("max_invocations", info.maxWorkGroupInvocations);
                 Log.i(TAG, "GPU=" + info.renderer + " | " + info.version
                         + " | maxInvocations=" + info.maxWorkGroupInvocations);
-                if ("battery".equals(mode)) {
+                if ("monitors".equals(mode)) {
+                    addMonitors(out);
+                } else if ("battery".equals(mode)) {
                     addBattery(out);
                 } else if ("stress".equals(mode)) {
                     long duration = 5000L;
@@ -141,6 +152,79 @@ public class GpuBenchInstrumentation extends Instrumentation {
                 && !BatteryGauge.chargeCounterLooksMilliScaled(3500000, 50)
                 && !BatteryGauge.chargeCounterLooksMilliScaled(71000, 1);
         out.putBoolean("battery_calibration_checks", checks);
+    }
+
+    private void addMonitors(Bundle out) throws Exception {
+        SystemHealthManager health = getTargetContext().getSystemService(SystemHealthManager.class);
+        ExecutorService exec = Executors.newSingleThreadExecutor();
+        final CountDownLatch ready = new CountDownLatch(1);
+        final List<PowerMonitor>[] found = new List[1];
+        health.getSupportedPowerMonitors(exec, list -> {
+            found[0] = list;
+            ready.countDown();
+        });
+        if (!ready.await(8, TimeUnit.SECONDS) || found[0] == null) {
+            out.putString("monitors_error", "no response");
+            return;
+        }
+        List<PowerMonitor> monitors = found[0];
+        out.putInt("monitor_count", monitors.size());
+        StringBuilder names = new StringBuilder();
+        for (int i = 0; i < monitors.size(); i++) {
+            PowerMonitor m = monitors.get(i);
+            if (i > 0) names.append(", ");
+            names.append(m.getName()).append(':').append(m.getType());
+        }
+        out.putString("monitors", names.toString());
+        final CountDownLatch first = new CountDownLatch(1);
+        final PowerMonitorReadings[] one = new PowerMonitorReadings[1];
+        health.getPowerMonitorReadings(monitors, exec,
+                new OutcomeReceiver<PowerMonitorReadings, RuntimeException>() {
+                    @Override
+                    public void onResult(PowerMonitorReadings result) {
+                        one[0] = result;
+                        first.countDown();
+                    }
+
+                    @Override
+                    public void onError(RuntimeException error) {
+                        first.countDown();
+                    }
+                });
+        if (!first.await(8, TimeUnit.SECONDS) || one[0] == null) {
+            out.putString("monitors_error", "no reading");
+            return;
+        }
+        Thread.sleep(1000);
+        final CountDownLatch second = new CountDownLatch(1);
+        final PowerMonitorReadings[] two = new PowerMonitorReadings[1];
+        health.getPowerMonitorReadings(monitors, exec,
+                new OutcomeReceiver<PowerMonitorReadings, RuntimeException>() {
+                    @Override
+                    public void onResult(PowerMonitorReadings result) {
+                        two[0] = result;
+                        second.countDown();
+                    }
+
+                    @Override
+                    public void onError(RuntimeException error) {
+                        second.countDown();
+                    }
+                });
+        if (!second.await(8, TimeUnit.SECONDS) || two[0] == null) {
+            out.putString("monitors_error", "no second reading");
+            return;
+        }
+        for (PowerMonitor m : monitors) {
+            long e1 = one[0].getConsumedEnergy(m);
+            long e2 = two[0].getConsumedEnergy(m);
+            long t1 = one[0].getTimestampMillis(m);
+            long t2 = two[0].getTimestampMillis(m);
+            out.putString("monitor_" + m.getName() + "_energy",
+                    e1 + " -> " + e2 + " (" + (e2 - e1) + ")");
+            out.putString("monitor_" + m.getName() + "_time", t1 + " -> " + t2);
+        }
+        exec.shutdownNow();
     }
 
     private static String format(double value) {

@@ -306,15 +306,24 @@ class IgniteHistoryChart extends View {
     private final float density;
     private final int colorA;
     private final int colorB;
-    private final boolean power;
+    private final String unit;
+    private final int decimals;
+    private final boolean zeroBased;
+    private final boolean percentScale;
+    private final float minFullScale;
     private int count;
 
-    IgniteHistoryChart(Context context, int colorA, int colorB, boolean power) {
+    IgniteHistoryChart(Context context, int colorA, int colorB, String unit, int decimals,
+                       boolean zeroBased, boolean percentScale, float minFullScale) {
         super(context);
         density = context.getResources().getDisplayMetrics().density;
         this.colorA = colorA;
         this.colorB = colorB;
-        this.power = power;
+        this.unit = unit;
+        this.decimals = decimals;
+        this.zeroBased = zeroBased;
+        this.percentScale = percentScale;
+        this.minFullScale = minFullScale;
     }
 
     void add(float first, float second) {
@@ -378,28 +387,33 @@ class IgniteHistoryChart extends View {
             canvas.drawText("等待遥测采样…", w / 2f, bottom, label);
             return;
         }
-        if (power) {
+        if (percentScale) {
             min = 0f;
-            max = Math.max(1f, (float) Math.ceil(max * 1.15f));
+            max = 100f;
+        } else if (zeroBased) {
+            min = 0f;
+            max = Math.max(minFullScale, (float) Math.ceil(max * 1.15f));
         } else {
-            float lo = (float) Math.floor(min - 1f);
-            float hi = (float) Math.ceil(max + 1f);
-            if (hi - lo < 4f) hi = lo + 4f;
-            min = lo;
-            max = hi;
+            float pad = Math.max(decimals == 0 ? 1f : 0.1f, (max - min) * 0.15f);
+            min -= pad;
+            max += pad;
+            if (max - min < 0.01f) max = min + 0.01f;
         }
         float span = Math.max(0.001f, max - min);
         label.setColor(0x88d7e6df);
         label.setTextAlign(Paint.Align.RIGHT);
-        canvas.drawText(power ? String.format(Locale.US, "%.1f W", max)
-                : String.format(Locale.US, "%.1f °C", max), right, density * 14f, label);
+        canvas.drawText(formatAxis(max), right, density * 14f, label);
         label.setColor(0x66d7e6df);
-        canvas.drawText(power ? "0 W" : String.format(Locale.US, "%.1f °C", min),
-                right, h - density * 3f, label);
+        canvas.drawText(formatAxis(min), right, h - density * 3f, label);
         float step = (right - left) / (CAPACITY - 1f);
         float startX = right - Math.max(0, count - 1) * step;
         drawSeries(canvas, a, colorA, startX, step, left, right, top, bottom, min, span);
         drawSeries(canvas, b, colorB, startX, step, left, right, top, bottom, min, span);
+    }
+
+    private String formatAxis(float value) {
+        String number = String.format(Locale.US, "%." + decimals + "f", value);
+        return "%".equals(unit) ? number + "%" : number + " " + unit;
     }
 
     private void drawSeries(Canvas canvas, float[] values, int color, float startX, float step,
