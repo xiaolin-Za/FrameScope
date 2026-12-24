@@ -19,6 +19,9 @@ import rikka.shizuku.Shizuku;
 
 public class Main extends Activity {
  static volatile Main ui;
+ float swipeStartX,swipeStartY;long swipeStartAt;boolean swipeTracking,swipeMoved;
+ int swipeScope;View swipeVisual;
+ static final int SWIPE_NONE=0,SWIPE_OUTER=1,SWIPE_APP=2,SWIPE_PROC=3;
  boolean previousActive;
  boolean updateChecking;
  UpdateDownloader activeUpdateDownload;
@@ -100,7 +103,7 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
- args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(59);
+ args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(60);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -124,7 +127,7 @@ public class Main extends Activity {
      add(top,ignite,104,44,0,5);
     }
    }
-   iconsBar[n]=new TabIcon(this,n,labels[n],k);iconsBar[n].setOnClickListener(v->{if(k>=0)go(k);else if(k==-2){go(5);lab.records();}else settings();});
+   iconsBar[n]=new TabIcon(this,n,labels[n],k);iconsBar[n].setOnClickListener(v->{if(k>=0)switchMainTab(k);else if(k==-2){switchMainTab(5);lab.records();}else settings();});
    int tabWidth=small?0:widthDp<880?(k==5?84:50):widthDp<1100?(k==5?92:64):(k==5?98:k>=0&&(k<=3||k==6)?91:68);
    add(top,iconsBar[n],tabWidth,small?57:68,small?1:0,0);
   }
@@ -159,7 +162,7 @@ public class Main extends Activity {
   add(main,searchRow,-1,-2,0,1);
   LinearLayout bar=box(false);
    String[] names={"全部","运行中","已限制","保护名单","保活名单"};
-   for(int j=0;j<5;j++){int k=j;tabs[j]=button(names[j],BG,INK,v->{tab=k;chosen.clear();filter();});if(widthDp<520){tabs[j].setTextSize(11);tabs[j].setSingleLine(true);tabs[j].setPadding(d(1),0,d(1),0);}add(bar,tabs[j],0,39,1,2);}
+   for(int j=0;j<5;j++){int k=j;tabs[j]=button(names[j],BG,INK,v->selectAppFilter(k,true,0));if(widthDp<520){tabs[j].setTextSize(11);tabs[j].setSingleLine(true);tabs[j].setPadding(d(1),0,d(1),0);}add(bar,tabs[j],0,39,1,2);}
   add(main,bar,-1,-2,0,0);
   list=new ListView(this);list.setDivider(null);list.setDividerHeight(d(6));list.setAdapter(adapter=new Rows());
   add(main,list,-1,0,1,4);pages=new FrameLayout(this);tasksPage();scenes=new ScrollView(this);scenes.addView(sceneRoot=box(true));
@@ -634,6 +637,7 @@ public class Main extends Activity {
  boolean procSortAsc,procWide,procLoading;
  BaseAdapter tasks;
  final TextView[] procTabs=new TextView[4];
+ ListView procList;
  TextView procHeadName,procHeadCpu,procHeadMem,procHeadPid;
  long procCpuAt;
  final Map<Integer,Double> procCpuLast=new HashMap<>();
@@ -654,7 +658,7 @@ public class Main extends Activity {
   find.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){filterProc();}public void afterTextChanged(Editable e){}});
   LinearLayout bar=box(false);
   String[] names={"全部","应用","系统","保护"};
-  for(int j=0;j<4;j++){int k=j;procTabs[j]=button(names[j],BG,INK,v->{procTab=k;filterProc();});add(bar,procTabs[j],0,39,1,2);}
+  for(int j=0;j<4;j++){int k=j;procTabs[j]=button(names[j],BG,INK,v->selectProcFilter(k,true,0));add(bar,procTabs[j],0,39,1,2);}
   add(taskPage,bar,-1,-2,0,0);
   procWide=getResources().getConfiguration().screenWidthDp>=760;
   procSortKey=pref.getInt("proc_sort_key",0);procSortAsc=pref.getBoolean("proc_sort_asc",false);
@@ -670,7 +674,7 @@ public class Main extends Activity {
   }
   add(taskPage,columns,-1,-2,0,2);
   updateProcHeadings();
-  ListView l=new ListView(this);l.setDivider(new ColorDrawable(0xffe1e8e4));l.setDividerHeight(d(1));l.setAdapter(tasks=new BaseAdapter(){
+  ListView l=new ListView(this);procList=l;l.setDivider(new ColorDrawable(0xffe1e8e4));l.setDividerHeight(d(1));l.setAdapter(tasks=new BaseAdapter(){
    public int getCount(){return visible.size();}
    public Object getItem(int n){return visible.get(n);}
    public long getItemId(int n){return visible.get(n).pid;}
@@ -1028,7 +1032,134 @@ void go(int n){
   for(int j=0;j<pages.getChildCount();j++)pages.getChildAt(j).setVisibility((j<4?j:j+1)==n?View.VISIBLE:View.GONE);
   updateTabs(old!=n);
   if(n==5)lab.home();else if(n==0)board.update();else if(n==1)memory();else if(n==2)loadProc();else if(n==3)sceneList();else if(n==6&&hub!=null)hub.scrollTo(0,0);else if(n==7)renderKeepPage();
+}
+ /** True when this screen point belongs to a control that owns horizontal gestures. */
+ boolean hasHorizontalControl(View v,float rawX,float rawY){
+  if(v==null||v.getVisibility()!=View.VISIBLE)return false;
+  int[] location=new int[2];v.getLocationOnScreen(location);
+  if(rawX<location[0]||rawX>=location[0]+v.getWidth()||rawY<location[1]||rawY>=location[1]+v.getHeight())return false;
+  if(v instanceof AbsSeekBar||v instanceof EditText||v instanceof HorizontalScrollView)return true;
+  if(v instanceof ViewGroup){ViewGroup group=(ViewGroup)v;for(int i=group.getChildCount()-1;i>=0;i--)if(hasHorizontalControl(group.getChildAt(i),rawX,rawY))return true;}
+  return false;
  }
- protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(req==91&&res==RESULT_OK&&data!=null&&data.getData()!=null)lab.export(data.getData());}
+ View visiblePage(){
+  if(pages==null)return null;
+  for(int i=0;i<pages.getChildCount();i++)if(pages.getChildAt(i).getVisibility()==View.VISIBLE)return pages.getChildAt(i);
+  return null;
+ }
+ /** Finish or roll back the small parallax applied while a finger is dragging. */
+ void settleSwipeVisual(boolean bounce){
+  View v=swipeVisual;swipeVisual=null;
+  if(v==null)return;
+  v.animate().cancel();
+  if(bounce&&ValueAnimator.areAnimatorsEnabled()&&Math.abs(v.getTranslationX())>.5f){
+   v.animate().translationX(0f).alpha(1f).setDuration(170).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+  }else{v.setTranslationX(0f);v.setAlpha(1f);}
+ }
+ void dragSwipeVisual(float dx){
+  View v=swipeVisual;if(v==null)return;
+  float width=Math.max(1,v.getWidth());
+  float max=width*(swipeScope==SWIPE_OUTER?.15f:.16f);
+  float offset=Math.max(-max,Math.min(max,dx*(swipeScope==SWIPE_OUTER?.20f:.22f)));
+  v.setTranslationX(offset);v.setAlpha(1f-Math.min(.12f,Math.abs(dx)/width*.18f));
+ }
+ @Override public boolean dispatchTouchEvent(MotionEvent ev){
+  int action=ev.getActionMasked();
+  if(action==MotionEvent.ACTION_DOWN){
+   swipeTracking=false;swipeMoved=false;swipeScope=SWIPE_NONE;
+   settleSwipeVisual(false);
+   for(View animated:new View[]{pages,list,procList})if(animated!=null){animated.animate().cancel();animated.setTranslationX(0f);animated.setAlpha(1f);}
+   if(ev.getPointerCount()==1&&pages!=null&&pages.getWidth()>0&&pages.getHeight()>0){
+    Rect visible=new Rect(),topArea=new Rect();float rawX=ev.getRawX(),rawY=ev.getRawY();
+    boolean top=tabHost!=null&&tabHost.getWidth()>0&&tabHost.getGlobalVisibleRect(topArea)&&topArea.contains((int)rawX,(int)rawY);
+    boolean content=pages.getGlobalVisibleRect(visible)&&visible.contains((int)rawX,(int)rawY);
+    if(top){swipeScope=SWIPE_OUTER;swipeVisual=pages;}
+    else if(content&&!hasHorizontalControl(pages,rawX,rawY)){
+     if(page==1&&list!=null){swipeScope=SWIPE_APP;swipeVisual=list;}
+     else if(page==2&&procList!=null){swipeScope=SWIPE_PROC;swipeVisual=procList;}
+     else{swipeScope=SWIPE_OUTER;swipeVisual=pages;}
+    }
+    if(swipeScope!=SWIPE_NONE){swipeTracking=true;swipeStartX=rawX;swipeStartY=rawY;swipeStartAt=ev.getEventTime();}
+   }
+  }else if(action==MotionEvent.ACTION_POINTER_DOWN&&swipeTracking){
+   boolean owned=swipeMoved;swipeTracking=false;
+   if(owned)cancelChildGesture(ev);
+   settleSwipeVisual(true);
+   if(owned)return true;
+  }else if(action==MotionEvent.ACTION_MOVE&&swipeTracking){
+   if(ev.getPointerCount()!=1){
+    boolean owned=swipeMoved;swipeTracking=false;if(owned)cancelChildGesture(ev);settleSwipeVisual(true);
+    return owned?true:super.dispatchTouchEvent(ev);
+   }
+   float dx=ev.getRawX()-swipeStartX,dy=ev.getRawY()-swipeStartY;
+   int slop=ViewConfiguration.get(this).getScaledTouchSlop();
+   if(!swipeMoved){
+    if(Math.abs(dy)>slop&&Math.abs(dy)>=Math.abs(dx)){swipeTracking=false;settleSwipeVisual(true);return super.dispatchTouchEvent(ev);}
+    if(Math.abs(dx)>slop&&Math.abs(dx)>Math.abs(dy)*1.2f){
+     // The parent now owns this gesture. Cancel the pressed row/button before following the finger,
+     // otherwise a translated ListView could still deliver a click and select an unrelated app.
+     swipeMoved=true;cancelChildGesture(ev);dragSwipeVisual(dx);return true;
+    }
+    return super.dispatchTouchEvent(ev);
+   }
+   dragSwipeVisual(dx);return true;
+  }else if((action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)&&swipeTracking){
+   boolean owned=swipeMoved;swipeTracking=false;
+   float dx=ev.getRawX()-swipeStartX,dy=ev.getRawY()-swipeStartY;long elapsed=ev.getEventTime()-swipeStartAt;
+   int slop=ViewConfiguration.get(this).getScaledTouchSlop();float density=getResources().getDisplayMetrics().density;
+   int scope=swipeScope;swipeScope=SWIPE_NONE;
+   if(!owned)return super.dispatchTouchEvent(ev);
+   boolean accepted=action==MotionEvent.ACTION_UP&&PageSwipe.shouldSwitch(dx,dy,elapsed,density,slop);
+   settleSwipeVisual(!accepted);
+   if(accepted)performSwipe(scope,dx<0?1:-1);
+   return true;
+  }
+  return super.dispatchTouchEvent(ev);
+ }
+ void cancelChildGesture(MotionEvent source){
+  MotionEvent cancel=MotionEvent.obtain(source);cancel.setAction(MotionEvent.ACTION_CANCEL);
+  super.dispatchTouchEvent(cancel);cancel.recycle();
+ }
+ void performSwipe(int scope,int direction){
+  if(scope==SWIPE_APP||scope==SWIPE_PROC){
+   int current=scope==SWIPE_APP?tab:procTab;
+   int next=PageSwipe.innerDestination(scope==SWIPE_APP?1:2,current,direction);
+   if(next>=0){if(scope==SWIPE_APP)selectAppFilter(next,true,direction);else selectProcFilter(next,true,direction);return;}
+  }
+  int destination=PageSwipe.destination(page,direction);
+  if(destination>=0)swipeToPage(destination,direction);
+ }
+ /** One consistent directional entrance for page taps and swipes. */
+ void animateContentIn(View content,int direction,float travel){
+  if(content==null||!ValueAnimator.areAnimatorsEnabled())return;
+  content.animate().cancel();
+  float width=content.getWidth()>0?content.getWidth():(pages!=null&&pages.getWidth()>0?pages.getWidth():d(320));
+  content.setTranslationX(direction*Math.max(d(56),width*travel));content.setAlpha(1f);
+  content.animate().translationX(0f).setDuration(travel>=.15f?260:290).setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f)).start();
+ }
+ void switchMainTab(int k){
+  int old=page,from=tabIndexForPage(old),to=tabIndexForPage(k);
+  go(k);
+  if(old==k)return;
+  int direction=to>from?1:to<from?-1:k>old?1:-1;
+  animateContentIn(visiblePage(),direction,.16f);
+ }
+ /** Outer tabs: 功能 → 概览 → 应用 → 进程 → 方案 → 监测. */
+ void swipeToPage(int destination,int direction){
+  go(destination);animateContentIn(visiblePage(),direction,.16f);
+ }
+ /** App status filters: also switch when tapping the segmented bar. */
+ void selectAppFilter(int next,boolean animate,int direction){
+  if(next<0||next>=5)return;
+  int old=tab;tab=next;chosen.clear();filter();if(list!=null)list.setSelection(0);
+  if(animate&&next!=old)animateContentIn(list,direction!=0?direction:(next>old?1:-1),.24f);
+ }
+ /** Process scopes: 全部 / 应用 / 系统 / 保护. */
+ void selectProcFilter(int next,boolean animate,int direction){
+  if(next<0||next>=4)return;
+  int old=procTab;procTab=next;filterProc();if(procList!=null)procList.setSelection(0);
+  if(animate&&next!=old)animateContentIn(procList,direction!=0?direction:(next>old?1:-1),.24f);
+ }
+protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(req==91&&res==RESULT_OK&&data!=null&&data.getData()!=null)lab.export(data.getData());}
  @Override public void onBackPressed(){if(page==5&&lab.root.getChildCount()>0&&!lab.atHome)lab.home();else if(page==7)go(6);else if(page!=0)go(0);else super.onBackPressed();}
 }
