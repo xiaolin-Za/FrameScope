@@ -96,7 +96,7 @@ class Lab {
   btn(right,"刷新速度     "+speed(),true,()->choose("概览、详情、悬浮窗与录制","interval",new String[]{"默认（沿用原速度）","0.5 秒","1 秒","1.5 秒","2 秒","3 秒","5 秒"},new int[]{0,500,1000,1500,2000,3000,5000},0));
   txt(right,"默认悬浮窗约 1 秒、概览 1.5 秒、详情 2 秒。高速采样会增加耗电，系统忙时可能延迟。",13,false);
   LinearLayout r=row(right);
-  btn(r,"大小  "+prefs.getInt("scale",100)+"%",false,()->choose("面板大小","scale",new String[]{"80%","90%","100%","115%","130%"},new int[]{80,90,100,115,130},100));
+  btn(r,"大小  "+prefs.getInt("scale",100)+"%",false,()->choose("面板大小","scale",new String[]{"50%","60%","70%","80%","90%","100%","110%","120%","130%","150%","175%","200%","250%"},new int[]{50,60,70,80,90,100,110,120,130,150,175,200,250},100));
   btn(r,"不透明度  "+prefs.getInt("opacity",90)+"%",false,()->choose("背景不透明度","opacity",new String[]{"45%","60%","75%","90%","100%"},new int[]{45,60,75,90,100},90));
   txt(right,"电池与温控",18,true);
   LinearLayout energy=row(right);btn(energy,"充电统计",false,()->battery(true));btn(energy,"放电统计",false,()->battery(false));
