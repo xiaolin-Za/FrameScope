@@ -46,21 +46,17 @@ public class Hud extends View{
   }
   void drawCenter(Canvas c,String s,float x,float y,float size,int color){
    p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",0));float baseline=y-(p.ascent()+p.descent())/2;
-   p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(Math.min(1.6f,Math.max(0.7f,size*0.07f)));p.setColor(0xff081019);c.drawText(s,x,baseline,p);
    p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(s,x,baseline,p);
   }
   void miniText(Canvas c,String s,float x,float y,float size){
    p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(size);
    if(p.measureText(s)>59)p.setTextSize(59*size/p.measureText(s));
    float baseline=y-(p.ascent()+p.descent())/2;
-   p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(Math.max(.75f,size*.075f));p.setColor(0xff20272e);c.drawText(s,x,baseline,p);
    p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);c.drawText(s,x,baseline,p);
   }
   void ring(Canvas c,int j,String caption,String value,float amount,int color){
    float x=36+63.5f*j;
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(7f);p.setStrokeCap(Paint.Cap.ROUND);
-   p.setColor(0xff20272e);p.setStrokeWidth(9f);c.drawCircle(x,36,22.5f,p);
-   p.setStrokeWidth(7f);
    p.setColor(0xffababaa);c.drawCircle(x,36,22.5f,p);
    if(Float.isFinite(amount)&&amount>0){
     gaugeRect.set(x-22.5f,13.5f,x+22.5f,58.5f);p.setColor(color);c.drawArc(gaugeRect,-90,3.6f*Math.min(100,amount),false,p);
@@ -86,7 +82,6 @@ public class Hud extends View{
  }
   void drawText(Canvas c,String str,float x,float y,float size,int color,boolean right){
    p.setTextSize(size);p.setTextAlign(right?Paint.Align.RIGHT:Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",0));float baseline=y-(p.ascent()+p.descent())/2;
-   p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(Math.min(1.6f,Math.max(0.7f,size*0.07f)));p.setColor(0xff081019);c.drawText(str,x,baseline,p);
    p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(str,x,baseline,p);
   }
    final int dim=0xffe3e4e1,white=0xffffffff,mint=0xff63d693,warm=0xffffa078;
