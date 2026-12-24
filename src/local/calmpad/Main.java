@@ -90,7 +90,7 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(50);
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(51);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -149,7 +149,7 @@ public class Main extends Activity {
   add(main,searchRow,-1,-2,0,1);
   LinearLayout bar=box(false);
    String[] names={"全部","运行中","已限制","保护名单","保活名单"};
-   for(int j=0;j<5;j++){int k=j;add(bar,tabs[j]=button(names[j],BG,INK,v->{tab=k;chosen.clear();filter();}),0,39,1,2);}
+   for(int j=0;j<5;j++){int k=j;tabs[j]=button(names[j],BG,INK,v->{tab=k;chosen.clear();filter();});if(widthDp<520){tabs[j].setTextSize(11);tabs[j].setSingleLine(true);tabs[j].setPadding(d(1),0,d(1),0);}add(bar,tabs[j],0,39,1,2);}
   add(main,bar,-1,-2,0,0);
   list=new ListView(this);list.setDivider(null);list.setDividerHeight(d(6));list.setAdapter(adapter=new Rows());
   add(main,list,-1,0,1,4);pages=new FrameLayout(this);tasksPage();scenes=new ScrollView(this);scenes.addView(sceneRoot=box(true));
@@ -838,7 +838,7 @@ public class Main extends Activity {
  }
  void settings(){
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),"打开 Scene","操作记录","使用说明"};
- new AlertDialog.Builder(this).setTitle("帧迹  4.2.4").setItems(menu,(dialog,n)->{
+ new AlertDialog.Builder(this).setTitle("帧迹  4.3.0").setItems(menu,(dialog,n)->{
    switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:launchScene();break;case 4:report("操作记录",pref.getString("log","暂无记录"));break;case 5:help();break;}
   }).show();
  }

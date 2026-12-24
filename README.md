@@ -1,4 +1,6 @@
-# 帧迹 4.2.4
+# 帧迹 4.3.0
+
+手机 UI 适配：算力测试取消强制横屏，宽度小于 700dp 时改为可滚动的单列工作区，依次显示 hero、稳定烤机、硬件状态、潮汐环站、测试档案与说明；手机端隐藏会挤压文字的圆形仪表盘装饰，GPU/CPU 内核配置按行换排，双烤模式和时长控件重新分配宽度，长标签不再折成竖排。监测工作台在手机上把「开启悬浮窗 / 开始录制 / 历史记录」放到标题下方独占一行；应用筛选标签缩到单行；功能中心同步改成 CPU/GPU 专项描述。平板仍使用原双栏布局。
 
 本项目以 **MIT License** 开源，Copyright (c) 2026 FrameScope contributors，全文见 [LICENSE](LICENSE)。随包第三方组件为 Shizuku API 13.1.5（MIT，Copyright (c) 2021 RikkaW），声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；同一组许可文本也已放入 APK 的 `assets/licenses/`。
 

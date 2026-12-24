@@ -516,6 +516,11 @@ public class GpuLabActivity extends Activity {
         return drawable;
     }
 
+    /** Phones use a single readable stack in portrait; tablets keep the two-column lab. */
+    private boolean phoneLayout() {
+        return getResources().getConfiguration().screenWidthDp < 700;
+    }
+
     private void add(LinearLayout parent, View child, int width, int height, float weight) {
         parent.addView(child, new LinearLayout.LayoutParams(width, height, weight));
     }
@@ -561,6 +566,27 @@ public class GpuLabActivity extends Activity {
         scroll.addView(page, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         buildHeader(page);
+        if (phoneLayout()) {
+            LinearLayout stack = colBox();
+            stack.setGravity(Gravity.TOP);
+            addM(page, stack, LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 4, 0, 0);
+            stack.addView(buildHero(), new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            addM(stack, buildStressCard(), LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 12, 0, 0);
+            addM(stack, buildTelemetryCard(), LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 12, 0, 0);
+            addM(stack, buildRenderCard(), LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 12, 0, 0);
+            addM(stack, buildHistoryCard(), LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 12, 0, 0);
+            addM(stack, buildAboutCard(), LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 0, 0, 0);
+            setContentView(scroll);
+            Motion.install(this);
+            return;
+        }
         LinearLayout columns = rowBox();
         columns.setGravity(Gravity.TOP);
         addM(page, columns, LinearLayout.LayoutParams.MATCH_PARENT,
@@ -591,6 +617,34 @@ public class GpuLabActivity extends Activity {
     }
 
     private void buildHeader(LinearLayout page) {
+        if (phoneLayout()) {
+            LinearLayout phoneHeader = colBox();
+            phoneHeader.setGravity(Gravity.TOP);
+            LinearLayout topRow = rowBox();
+            TextView back = text("‹  帧迹", 14, DARK, true);
+            back.setGravity(Gravity.CENTER);
+            back.setBackground(roundedStroke(WHITE, 0xffdce5dc, 18));
+            back.setPadding(dp(12), 0, dp(12), 0);
+            back.setOnClickListener(v -> finish());
+            add(topRow, back, dp(72), dp(38), 0);
+            addM(topRow, new IgniteMark(this), dp(38), dp(38), 0, 8, 0, 0, 0);
+            LinearLayout titleCol = colBox();
+            titleCol.setGravity(Gravity.CENTER_VERTICAL);
+            add(titleCol, text("算力测试", 24, INK, true), -2, -2, 0);
+            add(titleCol, text("CPU / GPU 算力实验室", 11, 0xffa74425, true), -2, -2, 0);
+            addM(topRow, titleCol, 0, -2, 1, 9, 0, 0, 0);
+            add(phoneHeader, topRow, -1, -2, 0);
+            LinearLayout deviceBox = colBox();
+            deviceBox.setBackground(rounded(WHITE, 14));
+            deviceBox.setPadding(dp(12), dp(7), dp(12), dp(7));
+            deviceName = text("正在读取 GPU…", 13, INK, true);
+            deviceDetail = text("OpenGL ES compute", 11, SOFT, false);
+            add(deviceBox, deviceName, -1, -2, 0);
+            addM(deviceBox, deviceDetail, -1, -2, 0, 0, 2, 0, 0);
+            addM(phoneHeader, deviceBox, -1, -2, 0, 0, 8, 0, 0);
+            addM(page, phoneHeader, -1, -2, 0, 0, 0, 0, 0);
+            return;
+        }
         LinearLayout header = rowBox();
         TextView back = text("‹  帧迹", 14, DARK, true);
         back.setGravity(Gravity.CENTER);
@@ -636,7 +690,8 @@ public class GpuLabActivity extends Activity {
         content.setGravity(Gravity.TOP);
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(dp(24), dp(17), dp(166), dp(17));
+        boolean phone = phoneLayout();
+        clp.setMargins(dp(phone ? 20 : 24), dp(17), dp(phone ? 20 : 166), dp(17));
         hero.addView(content, clp);
         TextView kicker = text("IGNITE  /  CPU + GPU STRESS LAB", 10, GOLD, true);
         kicker.setLetterSpacing(0.13f);
@@ -662,10 +717,12 @@ public class GpuLabActivity extends Activity {
         });
         addM(content, mainButton, dp(232), dp(42), 0, 0, 10, 0, 0);
         dial = new IgniteDial(this);
-        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(148), dp(148),
-                Gravity.END | Gravity.CENTER_VERTICAL);
-        dlp.rightMargin = dp(22);
-        hero.addView(dial, dlp);
+        if (!phone) {
+            FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(148), dp(148),
+                    Gravity.END | Gravity.CENTER_VERTICAL);
+            dlp.rightMargin = dp(22);
+            hero.addView(dial, dlp);
+        }
         return hero;
     }
 
@@ -832,6 +889,7 @@ public class GpuLabActivity extends Activity {
 
     private LinearLayout buildStressCard() {
         LinearLayout card = panel();
+        boolean phone = phoneLayout();
         LinearLayout head = rowBox();
         add(head, text("稳定烤机", 21, INK, true), 0, -2, 1);
         stressStatus = text("未开始", 11, SOFT, true);
@@ -843,26 +901,27 @@ public class GpuLabActivity extends Activity {
         addM(card, text("CPU 与 GPU 各有可调内核，也可以双烤；看温度上来后还能留下多少算力。",
                 12, SOFT, false), -1, -2, 0, 0, 0, 0, 7);
         LinearLayout modeRow = rowBox();
-        add(modeRow, text("负载模式", 11.5f, MUTED, true), -2, -2, 0);
+        if (!phone) add(modeRow, text("负载模式", 11.5f, MUTED, true), -2, -2, 0);
         gpuOnlyChip = kernelChip("GPU 专项", 90);
         gpuOnlyChip.setBackground(rounded(0xffe9efe8, 11));
         gpuOnlyChip.setOnClickListener(v -> selectStressMode(MODE_GPU));
-        addM(modeRow, gpuOnlyChip, dp(92), dp(32), 0, 5, 0, 0, 0);
+        addM(modeRow, gpuOnlyChip, dp(phone ? 78 : 92), dp(32), 0, phone ? 3 : 5, 0, 0, 0);
         cpuOnlyChip = kernelChip("CPU 专项", 90);
         cpuOnlyChip.setBackground(rounded(0xffe9efe8, 11));
         cpuOnlyChip.setOnClickListener(v -> selectStressMode(MODE_CPU));
-        addM(modeRow, cpuOnlyChip, dp(92), dp(32), 0, 5, 0, 0, 0);
+        addM(modeRow, cpuOnlyChip, dp(phone ? 78 : 92), dp(32), 0, phone ? 3 : 5, 0, 0, 0);
         dualBurnChip = kernelChip("CPU + GPU 双烤", 126);
         dualBurnChip.setBackground(rounded(0xffe9efe8, 11));
         dualBurnChip.setOnClickListener(v -> selectStressMode(MODE_DUAL));
-        addM(modeRow, dualBurnChip, dp(132), dp(32), 0, 5, 0, 0, 0);
+        addM(modeRow, dualBurnChip, dp(phone ? 110 : 132), dp(32), 0, phone ? 3 : 5, 0, 0, 0);
         addM(card, modeRow, -1, -2, 0, 0, 2, 0, 0);
         stressModeNote = text("", 11.5f, SOFT, false);
         addM(card, stressModeNote, -1, -2, 0, 0, 5, 0, 0);
         addKernelChooser(card);
         addCpuKernelChooser(card);
-        LinearLayout controls = rowBox();
-        add(controls, text("持续时长", 11.5f, MUTED, true), -2, -2, 0);
+        LinearLayout controls = phone ? colBox() : rowBox();
+        LinearLayout durations = phone ? rowBox() : controls;
+        add(durations, text(phone ? "时长" : "持续时长", 11.5f, MUTED, true), -2, -2, 0);
         for (int i = 0; i < DURATIONS.length; i++) {
             final int index = i;
             TextView chip = text(DURATIONS[i] + " 秒", 12, INK, true);
@@ -870,7 +929,7 @@ public class GpuLabActivity extends Activity {
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(dp(4), 0, dp(4), 0);
             chip.setOnClickListener(v -> selectDuration(index));
-            addM(controls, chip, dp(55), dp(32), 0, 6, 0, 0, 0);
+            addM(durations, chip, dp(phone ? (DURATIONS[i] == 180 ? 54 : 42) : 55), dp(32), 0, phone ? 4 : 6, 0, 0, 0);
             durationChips[i] = chip;
         }
         customDurationChip = text("自定义", 12, INK, true);
@@ -878,7 +937,7 @@ public class GpuLabActivity extends Activity {
         customDurationChip.setGravity(Gravity.CENTER);
         customDurationChip.setPadding(dp(4), 0, dp(4), 0);
         customDurationChip.setOnClickListener(v -> showCustomDurationDialog());
-        addM(controls, customDurationChip, dp(68), dp(32), 0, 6, 0, 0, 0);
+        addM(durations, customDurationChip, dp(phone ? 48 : 68), dp(32), 0, phone ? 4 : 6, 0, 0, 0);
         unlimitedDurationChip = text("永续", 12, INK, true);
         unlimitedDurationChip.setBackground(rounded(0xffe9efe8, 12));
         unlimitedDurationChip.setGravity(Gravity.CENTER);
@@ -887,8 +946,9 @@ public class GpuLabActivity extends Activity {
             if (busy || !ready) return;
             setStressDuration(0);
         });
-        addM(controls, unlimitedDurationChip, dp(55), dp(32), 0, 6, 0, 0, 0);
-        add(controls, new View(this), 0, 1, 1);
+        addM(durations, unlimitedDurationChip, dp(phone ? 40 : 55), dp(32), 0, phone ? 4 : 6, 0, 0, 0);
+        if (phone) addM(controls, durations, -1, -2, 0, 0, 0, 0, 0);
+        else add(controls, new View(this), 0, 1, 1);
         stressStart = text("▶ 开始烤机", 13, WHITE, true);
         stressStart.setGravity(Gravity.CENTER);
         stressStart.setBackground(rounded(DARK, 14));
@@ -897,7 +957,7 @@ public class GpuLabActivity extends Activity {
             if (busy) cancelCurrent();
             else startStress();
         });
-        addM(controls, stressStart, dp(158), dp(38), 0, 6, 0, 0, 0);
+        addM(controls, stressStart, phone ? LinearLayout.LayoutParams.MATCH_PARENT : dp(158), dp(38), phone ? 0 : 0, phone ? 0 : 6, phone ? 7 : 0, 0, 0);
         addM(card, controls, -1, -2, 0, 0, 9, 0, 0);
         stressGpuStats = rowBox();
         stressGpuStats.setGravity(Gravity.TOP);
@@ -959,6 +1019,10 @@ public class GpuLabActivity extends Activity {
             precisionChips[i].setOnClickListener(v -> selectPrecision(index));
             addM(first, precisionChips[i], dp(i == 0 ? 50 : 78), dp(30), 0, 5, 0, 0, 0);
         }
+        if (phoneLayout()) {
+            addM(box, first, -1, -2, 0, 0, 4, 0, 0);
+            first = rowBox();
+        }
         addM(first, text("宽度", 11.5f, MUTED, true), -2, -2, 0, 9, 0, 0, 0);
         String[] widthLabels = {"vec4", "vec3", "vec2", "标量"};
         for (int i = 0; i < widthChips.length; i++) {
@@ -968,11 +1032,11 @@ public class GpuLabActivity extends Activity {
             widthChips[i].setOnClickListener(v -> selectWidth(index));
             addM(first, widthChips[i], dp(43), dp(30), 0, 4, 0, 0, 0);
         }
-        add(box, first, -1, -2, 0);
+        addM(box, first, -1, -2, 0, 0, phoneLayout() ? 5 : 0, 0, 0);
         LinearLayout second = rowBox();
         addM(second, text("运算", 11.5f, MUTED, true), -2, -2, 0, 0, 6, 0, 0);
         String[] opLabels = {"MADD", "MUL", "ADD", "MADD+ADD"};
-        int[] weights = {61, 52, 52, 96};
+        int[] weights = phoneLayout() ? new int[]{46, 38, 38, 78} : new int[]{61, 52, 52, 96};
         for (int i = 0; i < opChips.length; i++) {
             final int index = i;
             opChips[i] = kernelChip(opLabels[i], weights[i]);
@@ -980,7 +1044,7 @@ public class GpuLabActivity extends Activity {
             opChips[i].setOnClickListener(v -> selectOp(index));
             addM(second, opChips[i], dp(weights[i]), dp(30), 0, 5, 0, 0, 0);
         }
-        add(box, second, -1, -2, 0);
+        addM(box, second, -1, -2, 0, 0, phoneLayout() ? 5 : 0, 0, 0);
         kernelSummary = text("", 11, SOFT, false);
         addM(box, kernelSummary, -1, -2, 0, 0, 7, 0, 0);
         addM(card, box, -1, -2, 0, 0, 2, 0, 0);
@@ -1004,9 +1068,13 @@ public class GpuLabActivity extends Activity {
             cpuPrecisionChips[i].setOnClickListener(v -> selectCpuPrecision(index));
             addM(first, cpuPrecisionChips[i], dp(58), dp(30), 0, 5, 0, 0, 0);
         }
+        if (phoneLayout()) {
+            addM(box, first, -1, -2, 0, 0, 5, 0, 0);
+            first = rowBox();
+        }
         addM(first, text("线程", 11.5f, MUTED, true), -2, -2, 0, 10, 5, 0, 0);
         String[] threadLabels = {"1 线程", "2 线程", "4 线程", "全核"};
-        int[] threadWidths = {58, 58, 58, 52};
+        int[] threadWidths = phoneLayout() ? new int[]{46, 46, 46, 42} : new int[]{58, 58, 58, 52};
         for (int i = 0; i < cpuThreadChips.length; i++) {
             final int index = i;
             cpuThreadChips[i] = kernelChip(threadLabels[i], threadWidths[i]);
@@ -1014,11 +1082,11 @@ public class GpuLabActivity extends Activity {
             cpuThreadChips[i].setOnClickListener(v -> selectCpuThread(index));
             addM(first, cpuThreadChips[i], dp(threadWidths[i]), dp(30), 0, 5, 0, 0, 0);
         }
-        add(box, first, -1, -2, 0);
+        addM(box, first, -1, -2, 0, 0, phoneLayout() ? 5 : 0, 0, 0);
         LinearLayout second = rowBox();
         addM(second, text("运算", 11.5f, MUTED, true), -2, -2, 0, 0, 5, 0, 0);
         String[] opLabels = {"MADD", "MUL", "ADD", "MADD+ADD"};
-        int[] weights = {68, 58, 58, 104};
+        int[] weights = phoneLayout() ? new int[]{46, 38, 38, 78} : new int[]{68, 58, 58, 104};
         for (int i = 0; i < cpuOpChips.length; i++) {
             final int index = i;
             cpuOpChips[i] = kernelChip(opLabels[i], weights[i]);
@@ -1026,7 +1094,7 @@ public class GpuLabActivity extends Activity {
             cpuOpChips[i].setOnClickListener(v -> selectCpuOp(index));
             addM(second, cpuOpChips[i], dp(weights[i]), dp(30), 0, 5, 0, 0, 0);
         }
-        add(box, second, -1, -2, 0);
+        addM(box, second, -1, -2, 0, 0, phoneLayout() ? 5 : 0, 0, 0);
         cpuKernelSummary = text("", 11, SOFT, false);
         addM(box, cpuKernelSummary, -1, -2, 0, 0, 7, 0, 0);
         addM(card, box, -1, -2, 0, 0, 6, 0, 0);

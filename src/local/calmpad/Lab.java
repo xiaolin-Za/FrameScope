@@ -110,11 +110,19 @@ class Lab {
  }
  void home(){
   clear();atHome=true;LinearLayout head=card(root);LinearLayout bar=row(head);
-  a.add(bar,a.txt("监测工作台",22,INK,true),0,50,1,6);
+  boolean phone=a.getResources().getConfiguration().screenWidthDp<520;
+  a.add(bar,a.txt("监测工作台",phone?21:22,INK,true),0,phone?38:50,1,phone?2:6);
   boolean rec=FloatMeter.instance!=null&&FloatMeter.instance.file!=null;
-  btn(bar,FloatMeter.active?"关闭悬浮窗":"开启悬浮窗",true,()->start(false));
-  btn(bar,rec?"结束并保存":"开始录制",false,()->start(true));
-  btn(bar,"历史记录",false,this::records);toggleMeter=(TextView)bar.getChildAt(1);toggleRecord=(TextView)bar.getChildAt(2);
+  if(phone){
+   LinearLayout actions=row(head);
+   toggleMeter=btn(actions,FloatMeter.active?"关闭悬浮窗":"开启悬浮窗",true,()->start(false));
+   toggleRecord=btn(actions,rec?"结束并保存":"开始录制",false,()->start(true));
+   btn(actions,"历史记录",false,this::records);
+  }else{
+   toggleMeter=btn(bar,FloatMeter.active?"关闭悬浮窗":"开启悬浮窗",true,()->start(false));
+   toggleRecord=btn(bar,rec?"结束并保存":"开始录制",false,()->start(true));
+   btn(bar,"历史记录",false,this::records);
+  }
   txt(head,"拖动调整位置，松手靠近左右边缘会自动贴边；轻点三环折叠 / 展开，长按悬浮条开始或结束录制。双击三环栏只关闭三环，双击帧率椭圆只关闭椭圆，互不影响；也可在下方重新打开。帧率椭圆单击开始或结束录制。录制会在本机保存前台应用包名和性能数据；锁屏暂停采样，关闭悬浮窗自动保存。",13,false);
   LinearLayout body=a.getResources().getConfiguration().screenWidthDp>=780?row(root):root;
   LinearLayout left=card(body),right=card(body);
