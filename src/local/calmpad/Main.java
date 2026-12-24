@@ -17,6 +17,7 @@ import java.util.concurrent.*;
 import rikka.shizuku.Shizuku;
 
 public class Main extends Activity {
+ static volatile Main ui;
  boolean previousActive;
  final Runnable follow=new Runnable(){public void run(){if(!live||isDestroyed())return;lab.updateLabels();if(previousActive!=FloatMeter.active){previousActive=FloatMeter.active;syncFloat();}status.postDelayed(this,750);}};
  Lab lab;boolean requestRecording;
@@ -74,13 +75,14 @@ public class Main extends Activity {
    status.postDelayed(()->{if(api==null&&binding){binding=false;status.setText("连接超时 · 重试");}},9500);
   }catch(Exception e){binding=false;status.setText("重试连接");if(ask)report("连接失败",e.toString());}
  }
- protected void onDestroy(){
+  protected void onDestroy(){
+   if(ui==this)ui=null;
   Shizuku.removeBinderReceivedListener(arrived);Shizuku.removeRequestPermissionResultListener(permit);Shizuku.removeBinderDeadListener(died);
   if(!busy&&api!=null&&!FloatMeter.active)try{Shizuku.unbindUserService(args,conn,true);}catch(Exception ignored){}
   worker.shutdown();status.removeCallbacks(follow);super.onDestroy();
  }
- public void onCreate(Bundle b){
-  super.onCreate(b);pref=getSharedPreferences("rules",0);
+  public void onCreate(Bundle b){
+  super.onCreate(b);ui=this;pref=getSharedPreferences("rules",0);
   if(!pref.getBoolean("hud_three_ring_v2",false)){
    pref.edit().putBoolean("compact",true).putBoolean("fps_window",true).putInt("scale",80).remove("fps_scale").putBoolean("hud_three_ring_v2",true).apply();
   }
@@ -88,7 +90,7 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(48);
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(49);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -552,9 +554,17 @@ public class Main extends Activity {
    status.postDelayed(this::syncFloat,400);
  }
  void syncFloat(){
-  if(floatButton!=null)floatButton.setText(FloatMeter.active?"关闭悬浮窗":"开启悬浮窗");
+  boolean active=FloatMeter.active;
+  previousActive=active;
+  if(floatButton!=null)floatButton.setText(active?"关闭悬浮窗":"开启悬浮窗");
+  if(lab!=null)lab.updateLabels();
   for(TabIcon i:iconsBar)if(i!=null)i.animateActive(i.isActive(),true);
   updateMonitorPill(true);
+ }
+ /** Called by FloatMeter on the UI thread after its real active state changes. */
+ static void onHudStateChanged(){
+  Main a=ui;
+  if(a!=null)a.runOnUiThread(a::syncFloat);
  }
  void spotlight(LinearLayout parent){
   LinearLayout strip=box(false);strip.setPadding(d(20),d(15),d(17),d(15));
@@ -828,7 +838,7 @@ public class Main extends Activity {
  }
  void settings(){
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),"打开 Scene","操作记录","使用说明"};
- new AlertDialog.Builder(this).setTitle("帧迹  4.2.2").setItems(menu,(dialog,n)->{
+ new AlertDialog.Builder(this).setTitle("帧迹  4.2.3").setItems(menu,(dialog,n)->{
    switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:launchScene();break;case 4:report("操作记录",pref.getString("log","暂无记录"));break;case 5:help();break;}
   }).show();
  }

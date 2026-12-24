@@ -35,7 +35,8 @@ public class FloatMeter extends Service {
    wm=getSystemService(WindowManager.class);prefs=getSharedPreferences("rules",0);
    lp=new WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT);
    lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=prefs.getInt("fx",dp(18));lp.y=prefs.getInt("fy",dp(82));lp.setTitle("帧迹 · 实时监测");
-    reader=new Sample.Reader(this);root=new Hud(this);instance=this;active=true;syncWindows();
+   reader=new Sample.Reader(this);root=new Hud(this);instance=this;active=true;syncWindows();
+   Main.onHudStateChanged();
    if("record".equals(i.getAction()))record();
    timer.post(loop);
   }catch(Exception e){Toast.makeText(this,"请检查悬浮窗权限",Toast.LENGTH_LONG).show();stopSelf();}
@@ -149,5 +150,5 @@ public class FloatMeter extends Service {
    timer.post(()->{if(!closed)timer.postDelayed(loop,Math.max(65,Sample.interval(prefs,1000)-(SystemClock.elapsedRealtime()-tick)));});
   });
  }
-  public void onDestroy(){closed=true;active=false;instance=null;hudShown=false;finishLog();timer.removeCallbacksAndMessages(null);pool.shutdownNow();if(fpsRoot!=null&&fpsRoot.isAttachedToWindow())wm.removeView(fpsRoot);fpsRoot=null;fpsLp=null;if(root!=null&&root.isAttachedToWindow())wm.removeView(root);stopForeground(STOP_FOREGROUND_REMOVE);remote=null;super.onDestroy();}
+ public void onDestroy(){closed=true;active=false;instance=null;hudShown=false;finishLog();timer.removeCallbacksAndMessages(null);pool.shutdownNow();if(fpsRoot!=null&&fpsRoot.isAttachedToWindow())wm.removeView(fpsRoot);fpsRoot=null;fpsLp=null;if(root!=null&&root.isAttachedToWindow())wm.removeView(root);stopForeground(STOP_FOREGROUND_REMOVE);remote=null;Main.onHudStateChanged();super.onDestroy();}
 }
