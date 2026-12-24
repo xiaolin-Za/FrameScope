@@ -97,7 +97,7 @@ class Lab {
   btn(r,"大小  "+prefs.getInt("scale",100)+"%",false,()->choose("面板大小","scale",new String[]{"80%","90%","100%","115%","130%"},new int[]{80,90,100,115,130},100));
   btn(r,"不透明度  "+prefs.getInt("opacity",90)+"%",false,()->choose("背景不透明度","opacity",new String[]{"45%","60%","75%","90%","100%"},new int[]{45,60,75,90,100},90));
   txt(right,"电池与温控",18,true);
-  LinearLayout energy=row(right);btn(energy,"充电统计",false,()->battery(true));btn(energy,"耗电统计",false,()->battery(false));
+  LinearLayout energy=row(right);btn(energy,"充电统计",false,()->battery(true));btn(energy,"放电统计",false,()->battery(false));
   LinearLayout temp=row(right);btn(temp,"传感器",false,()->inspect(19));btn(temp,"温度告警",false,this::warnings);
   txt(right,"统计覆盖录制期间。温度告警只改变面板提示，不修改系统温控。",13,false);
   LinearLayout tools=card(root);txt(tools,"应用与系统",17,true);LinearLayout t=row(tools);
@@ -202,16 +202,16 @@ class Lab {
    txt(panel,label+"   /   "+Sample.units[ids[0]],17,true);a.add(panel,plot,-1,ids.length>3?232:205,0,3);
   }
  }
- void battery(boolean plugged){
-  clear();LinearLayout head=card(root);btn(head,"‹  返回监测",false,this::home);txt(head,plugged?"充电统计":"耗电统计",21,true);
-  txt(head,"仅分析录制期间的电池端电流。按电流正负区分充放电，长时间无数据的间隔不计入。接电时的功率不等于充电器输出。",14,false);
+  void battery(boolean charging){
+   clear();LinearLayout head=card(root);btn(head,"‹  返回监测",false,this::home);txt(head,charging?"充电统计":"放电统计",21,true);
+   txt(head,"仅分析录制期间校准后的电池端电流。正电流计充电，负电流计放电（插电但净放电仍计入放电）；长时间无数据的间隔不计入。接电时读数是电池侧净功率，不等于充电器总输出。",14,false);
   a.worker.execute(()->{
    ArrayList<String> result=new ArrayList<>();long total=0;double watt=0,mah=0;
    for(File f:files())try{
     long ms=0;double wh=0,q=0;float peak=Float.NaN;Sample prev=null;
     for(Sample s:read(f)){
      long dt=prev==null?0:s.time-prev.time;Sample before=prev;prev=s;
-     if(dt<=0||dt>11000||!Float.isFinite(s.v[9])||!Float.isFinite(before.v[9])||(plugged?s.v[32]<=0||before.v[32]<=0:s.v[32]>=0||before.v[32]>=0))continue;
+     if(dt<=0||dt>11000||!Float.isFinite(s.v[9])||!Float.isFinite(before.v[9])||(charging?s.v[32]<=0||before.v[32]<=0:s.v[32]>=0||before.v[32]>=0))continue;
      ms+=dt;wh+=Math.abs(s.v[9]+before.v[9])*.5*dt/3600000.;q+=Math.abs(s.v[32]+before.v[32])*.5*dt/3600000.;
      if(Float.isFinite(s.v[8])&&(!Float.isFinite(peak)||peak<s.v[8]))peak=s.v[8];
     }

@@ -52,13 +52,15 @@ final class Sample {
     else if(k.equals("skin"))v[33]=Float.parseFloat(q[1]);else if(k.equals("ddr"))v[34]=Float.parseFloat(q[1]);
    }catch(Exception ignored){}
    v[4]=v[15];v[5]=v[21];
-   Intent b=c.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-   if(b!=null){
-    if(b.hasExtra("temperature"))v[8]=b.getIntExtra("temperature",0)/10f;
-    v[10]=b.getIntExtra("level",0)*100f/Math.max(1,b.getIntExtra("scale",100));v[13]=b.getIntExtra("plugged",0)==0?0:1;
-    if(b.hasExtra("voltage"))v[31]=b.getIntExtra("voltage",0)/1000f;
-    int ua=c.getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);if(ua!=Integer.MIN_VALUE){v[32]=ua/1000f;v[9]=v[31]*v[32]/1000f;}
-   }
+   // Use the same calibrated battery source as 算力测试, including HONOR
+   // milli-unit correction, so overview, CSV columns and statistics agree.
+   BatteryGauge.Reading battery=BatteryGauge.read(c);
+   if(battery.temperatureC>=0)v[8]=battery.temperatureC;
+   if(battery.percent>=0)v[10]=battery.percent;
+   v[13]=battery.plugged==0?0:1;
+   if(battery.voltageV>0)v[31]=battery.voltageV;
+   if(Double.isFinite(battery.currentMa))v[32]=(float)battery.currentMa;
+   if(Double.isFinite(battery.netW))v[9]=(float)battery.netW;
    v[11]=c.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(0).getRefreshRate();
    return s;
   }

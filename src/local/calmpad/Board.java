@@ -40,13 +40,14 @@ final class Board extends View{
  void update(){
   if(!a.live||a.page!=0)return;
   removeCallbacks(job);postDelayed(job,Sample.interval(a.pref,1500));
-  Intent b=a.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-  if(b!=null){
-   int mv=b.getIntExtra("voltage",0);batt=b.getIntExtra("level",0)+"%   "+fmt("%.2f V",mv/1000.);
-   btemp=fmt("%.1f°C",b.getIntExtra("temperature",0)/10.);
-   int ua=a.getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
-   power=ua==Integer.MIN_VALUE||ua==0?"功率暂不可用":Math.abs(ua*1.0*mv/1e9)<0.005?"< 0.01 W":fmt("%+.2f W",ua*1.0*mv/1e9);
-  }
+   BatteryGauge.Reading battery=BatteryGauge.read(a);
+   batt=battery.percent>=0?String.format(Locale.US,"%.0f%%   %.2f V",battery.percent,battery.voltageV):"—";
+   btemp=battery.temperatureC>=0?fmt("%.1f°C",battery.temperatureC):"—";
+   String discharge=Double.isFinite(battery.dischargeW)
+      ?(battery.dischargeW<BatteryGauge.POWER_EPSILON_W?"<0.01 W":fmt("%.2f W",battery.dischargeW)):"—";
+   String charge=Double.isFinite(battery.chargeW)
+      ?(battery.chargeW<BatteryGauge.POWER_EPSILON_W?"<0.01 W":fmt("%.2f W",battery.chargeW)):"—";
+   power="放电 "+discharge+"   ·   充电 "+charge;
   long sec=SystemClock.elapsedRealtime()/1000;uptime=String.format(Locale.US,"%02d:%02d:%02d",sec/3600,sec/60%60,sec%60);
   IBridge remote=a.api;if(remote==null||running){invalidate();return;}running=true;
   a.worker.execute(()->{try{
@@ -177,7 +178,7 @@ final class Board extends View{
   box(765,497,1187,696,25,snow);
   strong("电池与设备",791,530,19,ink);right("查看详情  ›",1160,530,15,green);
   l("电池",791,568,14,sub);right(batt+"     "+btemp,1160,568,15,ink);
-  l("电池端功率",791,601,14,sub);right(power,1160,601,15,ink);
+   l("充放功率",791,601,14,sub);right(power,1160,601,15,ink);
   l("设备",791,634,14,sub);right(Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE,1160,634,15,ink);
   l("开机时长",791,667,14,sub);right(uptime,1160,667,15,ink);
  }
@@ -209,5 +210,3 @@ final class Board extends View{
   return true;
  }
 }
-
-
