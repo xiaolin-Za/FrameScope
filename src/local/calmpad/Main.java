@@ -88,7 +88,7 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(41);
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(42);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -271,7 +271,7 @@ public class Main extends Activity {
    Drawable small=new BitmapDrawable(getResources(),b);icons.put(p,small);return small;
   }catch(Exception e){return null;}
  }
- protected void onResume(){super.onResume();live=true;status.removeCallbacks(follow);status.post(follow);syncFloat();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);}
+ protected void onResume(){super.onResume();live=true;status.removeCallbacks(follow);status.post(follow);syncFloat();if(lab!=null)lab.resumeBatteryLive();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);}
  class Rows extends BaseAdapter {
   public int getCount(){return shown.size();}
   public Item getItem(int n){return shown.get(n);}
@@ -603,7 +603,7 @@ public class Main extends Activity {
   });
  }
  String fmt(String f,double x){return String.format(Locale.US,f,x);}
- protected void onPause(){live=false;procHandler.removeCallbacks(procTick);super.onPause();}
+ protected void onPause(){live=false;procHandler.removeCallbacks(procTick);if(lab!=null)lab.pauseBatteryLive();super.onPause();}
 
  static class Proc{int pid,parent,uid,kb;String name,state;double cpuTime=-1,cpu=-1;}
  ArrayList<Proc> procs=new ArrayList<>(),visible=new ArrayList<>();
@@ -828,7 +828,7 @@ public class Main extends Activity {
  }
  void settings(){
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),"打开 Scene","操作记录","使用说明"};
- new AlertDialog.Builder(this).setTitle("帧迹  3.9.8").setItems(menu,(dialog,n)->{
+ new AlertDialog.Builder(this).setTitle("帧迹  3.9.9").setItems(menu,(dialog,n)->{
    switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:launchScene();break;case 4:report("操作记录",pref.getString("log","暂无记录"));break;case 5:help();break;}
   }).show();
  }

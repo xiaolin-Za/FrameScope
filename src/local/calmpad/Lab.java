@@ -12,8 +12,13 @@ import static local.calmpad.Main.*;
 class Lab {
  final Main a;final SharedPreferences prefs;
  ScrollView scroll;LinearLayout root;File export;
+ static final long BATTERY_LIVE_WINDOW=180000;
+ final Handler batteryHandler=new Handler(Looper.getMainLooper());
+ boolean batteryLive;Runnable batteryTick;BatteryHistory.Curve liveCurve;long liveStart;
+ BatteryRingView liveRing;BatteryTrendView livePowerChart,liveLevelChart;
+ TextView liveState,livePowerValue,liveDetail,liveTempValue,liveVoltValue,livePlugValue,livePowerTitle,liveLevelTitle;
  Lab(Main a){this.a=a;prefs=a.pref;scroll=new ScrollView(a);root=a.box(true);scroll.addView(root);}
- boolean atHome;Runnable warningRefresh;void clear(){atHome=false;warningRefresh=null;root.removeAllViews();scroll.scrollTo(0,0);}
+ boolean atHome;Runnable warningRefresh;void clear(){stopBatteryLive();atHome=false;warningRefresh=null;root.removeAllViews();scroll.scrollTo(0,0);}
  LinearLayout card(LinearLayout parent){LinearLayout v=a.panel(WHITE);a.add(parent,v,parent==root?-1:0,-2,parent==root?0:1,6);return v;}
  void txt(LinearLayout p,String s,int size,boolean bold){a.add(p,a.txt(s,size,bold?INK:SOFT,bold),-1,-2,0,5);}
  LinearLayout row(LinearLayout p){LinearLayout v=a.box(false);a.add(p,v,-1,-2,0,0);return v;}
@@ -134,9 +139,9 @@ class Lab {
   btn(r,"底色不透明度  "+prefs.getInt("opacity",75)+"%",false,()->choose("底色不透明度（只作用于背景）","opacity",new String[]{"45%","60%","75%","90%","100%"},new int[]{45,60,75,90,100},75));
   txt(right,"「底色不透明度」只改变三环摘要和展开面板的黑色半透明底，文字、数字、圆环和录制状态始终实色。帧率椭圆独立使用 Scene 同款暗金底，不随此值变淡。",13,false);
   txt(right,"电池与温控",18,true);
-  LinearLayout energy=row(right);btn(energy,"充电统计",false,()->battery(true));btn(energy,"放电统计",false,()->battery(false));
+  LinearLayout energy=row(right);btn(energy,"电池统计  ·  充电 / 放电",true,this::battery);
   LinearLayout temp=row(right);btn(temp,"传感器",false,()->inspect(19));btn(temp,"温度告警",false,this::warnings);
-  txt(right,"统计覆盖录制期间。温度告警只做本机提示与记录，不修改系统温控。",13,false);
+  txt(right,"电池统计把充电与放电放在同一页：上方看当前电池，下方分别累计充入与消耗。统计只覆盖录制期间；温度告警只做本机提示与记录，不修改系统温控。",13,false);
   LinearLayout more=card(root);txt(more,"全部功能",17,true);LinearLayout moreRow=row(more);
   a.add(moreRow,a.txt("算力、监测、应用、系统与记录，一处直达。",13,SOFT,false),0,-2,1,0);
   btn(moreRow,"打开功能中心",true,()->a.go(6));
@@ -354,23 +359,155 @@ class Lab {
    txt(panel,label+"   /   "+Sample.units[ids[0]],17,true);a.add(panel,plot,-1,ids.length>3?232:205,0,3);
   }
  }
-  void battery(boolean charging){
-   clear();LinearLayout head=card(root);btn(head,"‹  返回监测",false,this::home);txt(head,charging?"充电统计":"放电统计",21,true);
-   txt(head,"仅分析录制期间校准后的电池端电流。正电流计充电，负电流计放电（插电但净放电仍计入放电）；长时间无数据的间隔不计入。接电时读数是电池侧净功率，不等于充电器总输出。",14,false);
+ void battery(){
+  clear();
+  LinearLayout top=card(root),nav=row(top);
+  TextView back=a.button("‹  返回监测",MINT,INK,v->home());a.add(nav,back,128,42,0,0);
+  a.add(nav,new View(a),0,1,1,0);
+  TextView refresh=a.button("刷新",MINT,INK,v->battery());a.add(nav,refresh,74,42,0,0);
+  txt(top,"电池统计",24,true);
+  txt(top,"实时功率、实时电量与录制累计",14,true);
+  txt(top,"打开本页就会每秒读取电池，不需要录制；深青代表充入，暖橙代表消耗。下方累计只统计录制期间校准后的电池端净电流。",13,false);
+  final BatteryGauge.Reading first=BatteryGauge.read(a);
+  batteryHero(first);
+  buildLiveBatteryCharts();
+  final LinearLayout marker=card(root);
+  txt(marker,"正在汇总录制累计…",18,true);
+  txt(marker,"只累计有效电流区间，自动跳过长时间断档与反向读数。",13,false);
   a.worker.execute(()->{
-   ArrayList<String> result=new ArrayList<>();long total=0;double watt=0,mah=0;
-   for(File f:files())try{
-    long ms=0;double wh=0,q=0;float peak=Float.NaN;Sample prev=null;
-    for(Sample s:read(f)){
-     long dt=prev==null?0:s.time-prev.time;Sample before=prev;prev=s;
-     if(dt<=0||dt>11000||!Float.isFinite(s.v[9])||!Float.isFinite(before.v[9])||(charging?s.v[32]<=0||before.v[32]<=0:s.v[32]>=0||before.v[32]>=0))continue;
-     ms+=dt;wh+=Math.abs(s.v[9]+before.v[9])*.5*dt/3600000.;q+=Math.abs(s.v[32]+before.v[32])*.5*dt/3600000.;
-     if(Float.isFinite(s.v[8])&&(!Float.isFinite(peak)||peak<s.v[8]))peak=s.v[8];
-    }
-    if(ms>0){total+=ms;watt+=wh;mah+=q;result.add(date(f)+"    ·    "+duration(ms)+"    ·    "+Sample.fmt(wh,4)+" Wh    ·    "+Sample.fmt(q,2)+" mAh    ·    峰温 "+Sample.fmt(peak,1)+"°C");}
-   }catch(Exception ignored){}
-   String summary=total==0?"还没有相应的电流样本，请在充电或使用电池时录制。":duration(total)+"    /    "+Sample.fmt(watt,3)+" Wh    /    "+Sample.fmt(mah,1)+" mAh";
-   a.runOnUiThread(()->{if(head.getParent()!=root)return;txt(head,summary,19,true);for(String item:result)txt(card(root),item,15,false);});
+   BatteryHistory history=BatteryHistory.load(files());
+   a.runOnUiThread(()->{if(top.getParent()!=root)return;root.removeView(marker);renderBatteryHistory(history);});
   });
+  startBatteryLive();
+ }
+ LinearLayout batteryCard(LinearLayout parent){LinearLayout v=a.panel(WHITE);a.add(parent,v,-1,-2,0,6);return v;}
+ void batteryHero(BatteryGauge.Reading r){
+  LinearLayout hero=batteryCard(root);txt(hero,"当前电池  ·  实时",19,true);
+  LinearLayout body=a.box(false);a.add(hero,body,-1,-2,0,0);
+  boolean wide=a.getResources().getConfiguration().screenWidthDp>=780;
+  liveRing=new BatteryRingView(a,r);a.add(body,liveRing,136,136,0,2);
+  LinearLayout info=a.box(true);a.add(body,info,0,136,1f,4);
+  boolean charging=Double.isFinite(r.chargeW)&&r.chargeW>0,discharging=Double.isFinite(r.dischargeW)&&r.dischargeW>0;
+  String state=charging?"正在充电":discharging?(r.plugged!=0?"接电 · 净放电":"正在放电"):r.plugged!=0?"外接电源":"电池状态";
+  double watts=charging?r.chargeW:discharging?r.dischargeW:Double.isFinite(r.netW)?Math.abs(r.netW):Double.NaN;
+  int accent=charging?DARK:discharging?0xffb45124:SOFT;
+  liveState=a.txt(state,21,INK,true);a.add(info,liveState,-1,-2,0,0);
+  livePowerValue=a.txt(Double.isFinite(watts)?Sample.fmt(watts,2)+" W":"—",wide?30:27,accent,true);a.add(info,livePowerValue,-1,-2,0,0);
+  a.add(info,a.txt("电池端功率",12,SOFT,false),-1,-2,0,0);
+  String temp=r.temperatureC>=0?Sample.fmt(r.temperatureC,1)+"°C":"温度 —",volt=r.voltageV>0?Sample.fmt(r.voltageV,3)+" V":"电压 —";
+  if(wide){
+   LinearLayout metrics=a.box(false);metrics.setGravity(Gravity.CENTER_VERTICAL);a.add(body,metrics,0,136,1.35f,0);
+   LinearLayout mTemp=batteryMetric("电池温度",temp),mVolt=batteryMetric("电池电压",volt),mPlug=batteryMetric("供电方式",BatteryGauge.plugLabel(r.plugged));
+   liveTempValue=(TextView)mTemp.getChildAt(1);liveVoltValue=(TextView)mVolt.getChildAt(1);livePlugValue=(TextView)mPlug.getChildAt(1);
+   a.add(metrics,mTemp,0,102,1,5);a.add(metrics,mVolt,0,102,1,5);a.add(metrics,mPlug,0,102,1,5);
+  }else{
+   liveDetail=a.txt(temp+"   ·   "+volt+"   ·   "+BatteryGauge.plugLabel(r.plugged),12,SOFT,false);a.add(info,liveDetail,-1,-2,0,2);
+  }
+  txt(hero,"本页打开期间每秒更新；实时走势只保留最近 3 分钟，不写入录制记录。",12,false);
+ }
+ LinearLayout batteryMetric(String label,String value){
+  LinearLayout m=a.box(true);m.setBackground(a.shape(0xfff1f6f2,16));m.setPadding(a.d(14),a.d(9),a.d(14),a.d(9));
+  a.add(m,a.txt(label,12,SOFT,false),-1,-2,0,0);a.add(m,a.txt(value,20,INK,true),-1,-2,0,2);return m;
+ }
+ void renderBatteryHistory(BatteryHistory h){
+  a.add(root,a.txt("录制累计",21,INK,true),-1,-2,0,6);
+  txt(root,h.files==0?"还没有录制记录。开启悬浮窗并开始录制后，充电与放电会在这里自动分开累计。":"共 "+h.files+" 份录制，其中 "+h.usedFiles+" 份包含有效电池电流样本。",13,false);
+  boolean two=a.getResources().getConfiguration().screenWidthDp>=520;
+  LinearLayout tiles=two?row(root):root;if(two)tiles.setGravity(Gravity.TOP);
+  batteryTile(tiles,h.charge,true,two);batteryTile(tiles,h.discharge,false,two);
+  LinearLayout note=batteryCard(root);txt(note,"统计口径",17,true);
+  txt(note,"只累计录制期间连续且方向一致的有效电流区间；相邻样本超过 11 秒视为断档，不计时也不补值。",13,false);
+  txt(note,"正电流计充电，负电流计放电。插电但电池端净放电仍计入放电；功率是电池侧净功率，不等于充电器总输出。",13,false);
+ }
+ void batteryTile(LinearLayout parent,BatteryHistory.Mode m,boolean charging,boolean two){
+  int accent=charging?DARK:0xffb45124,fill=charging?0xffe3f2ed:0xffffeadc;
+  LinearLayout t=a.box(true);t.setOrientation(LinearLayout.VERTICAL);t.setBackground(a.shape(fill,20));t.setPadding(a.d(16),a.d(14),a.d(16),a.d(15));t.setMinimumHeight(a.d(204));
+  if(two)a.add(parent,t,0,-2,1,6);else a.add(parent,t,-1,-2,0,6);
+  LinearLayout title=row(t);
+  TextView badge=a.txt(charging?"充":"放",17,charging?-1:0xff4a2414,true);badge.setGravity(Gravity.CENTER);badge.setBackground(a.shape(charging?DARK:0xffffb77f,12));a.add(title,badge,36,36,0,0);
+  a.add(title,a.txt(charging?"充电":"放电",21,INK,true),0,-2,1,4);
+  a.add(title,a.txt(charging?"累计充入":"累计消耗",12,accent,true),-2,-2,0,0);
+  if(a.getResources().getConfiguration().screenWidthDp>=900){
+   LinearLayout content=a.box(false);content.setGravity(Gravity.TOP);a.add(t,content,-1,-2,0,2);
+   LinearLayout left=a.box(true),right=a.box(true);left.setGravity(Gravity.TOP);right.setGravity(Gravity.TOP);
+   a.add(content,left,0,-2,.9f,0);a.add(content,right,0,-2,1.15f,8);
+   if(m.hasData()){
+    a.add(left,a.txt(Sample.fmt(m.energyWh,3)+" Wh",31,accent,true),-1,-2,0,0);
+    a.add(left,a.txt("折合 "+Sample.fmt(m.mah,1)+" mAh",14,INK,false),-1,-2,0,2);
+    a.add(right,a.txt("有效时长  "+duration(m.durationMs),14,INK,false),-1,-2,0,1);
+    a.add(right,a.txt("平均功率 "+Sample.fmt(m.avgW(),2)+" W   ·   峰值 "+Sample.fmt(m.peakW,2)+" W",14,INK,false),-1,-2,0,1);
+    a.add(right,a.txt("峰值温度 "+(Double.isNaN(m.peakTemp)?"—":Sample.fmt(m.peakTemp,1)+"°C")+"   ·   平均 "+(Double.isNaN(m.avgTemp())?"—":Sample.fmt(m.avgTemp(),1)+"°C"),14,INK,false),-1,-2,0,1);
+    a.add(right,a.txt(m.sessions+" 份录制   ·   只累计有效"+(charging?"充电":"放电")+"区间",12,accent,true),-1,-2,0,1);
+   }else{
+    a.add(left,a.txt("— Wh",31,accent,true),-1,-2,0,0);
+    a.add(left,a.txt("还没有"+(charging?"充电":"放电")+"样本",14,INK,true),-1,-2,0,2);
+    a.add(right,a.txt(charging?"录制时接入电源并产生正向电池端电流，这里会自动累计充入电量。":"使用电池或插电净放电并产生负向电流后，这里会自动累计消耗电量。",14,SOFT,false),-1,-2,0,4);
+   }
+   return;
+  }
+  a.add(t,a.txt(m.hasData()?Sample.fmt(m.energyWh,3)+" Wh":"— Wh",29,accent,true),-1,-2,0,3);
+  if(m.hasData()){
+   a.add(t,a.txt("折合 "+Sample.fmt(m.mah,1)+" mAh",14,INK,false),-1,-2,0,0);
+   View line=new View(a);line.setBackgroundColor(Motion.blend(fill,accent,.22f));a.add(t,line,-1,1,0,4);
+   a.add(t,a.txt("有效时长  "+duration(m.durationMs)+"   ·   平均 "+Sample.fmt(m.avgW(),2)+" W",14,INK,false),-1,-2,0,1);
+   a.add(t,a.txt("峰值功率 "+Sample.fmt(m.peakW,2)+" W   ·   峰值温度 "+(Double.isNaN(m.peakTemp)?"—":Sample.fmt(m.peakTemp,1)+"°C"),13,INK,false),-1,-2,0,1);
+   a.add(t,a.txt(m.sessions+" 份录制   ·   平均温度 "+(Double.isNaN(m.avgTemp())?"—":Sample.fmt(m.avgTemp(),1)+"°C"),12,accent,true),-1,-2,0,1);
+  }else{
+   a.add(t,a.txt("还没有"+(charging?"充电":"放电")+"样本",14,INK,true),-1,-2,0,3);
+   a.add(t,a.txt(charging?"录制时接入电源并产生正向电池端电流，这里会自动累计。":"使用电池或插电净放电并产生负向电流后，这里会自动累计。",13,SOFT,false),-1,-2,0,1);
+  }
+ }
+ void buildLiveBatteryCharts(){
+  liveStart=SystemClock.elapsedRealtime();liveCurve=new BatteryHistory.Curve("实时采样");
+  a.add(root,a.txt("实时趋势",21,INK,true),-1,-2,0,6);
+  txt(root,"本页打开即每秒采样，插上电源就能看到实时功率与电量曲线，不需要先开始录制。曲线最多保留最近 3 分钟。",13,false);
+  LinearLayout power=batteryCard(root),powerHead=row(power);
+  livePowerTitle=a.txt("实时功率",21,INK,true);a.add(powerHead,livePowerTitle,0,-2,1,0);
+  TextView powerTag=a.txt("电池端 W",12,INK,true);powerTag.setGravity(Gravity.CENTER);powerTag.setBackground(a.shape(MINT,11));a.add(powerHead,powerTag,92,30,0,3);
+  txt(power,"每秒更新电池端功率；真正充入时显示充电功率，使用电池或插电净放电时显示消耗功率。",13,false);
+  livePowerChart=new BatteryTrendView(a,liveCurve,DARK,BatteryTrendView.POWER);a.add(power,livePowerChart,-1,300,0,1);
+  txt(power,"横轴为打开本页后的经过时间；深青代表充入、暖橙代表消耗。只显示本页实时采集，不改写录制。",12,false);
+  LinearLayout level=batteryCard(root),levelHead=row(level);
+  liveLevelTitle=a.txt("实时电量趋势",21,INK,true);a.add(levelHead,liveLevelTitle,0,-2,1,0);
+  TextView levelTag=a.txt("电量 %",12,INK,true);levelTag.setGravity(Gravity.CENTER);levelTag.setBackground(a.shape(MINT,11));a.add(levelHead,levelTag,76,30,0,3);
+  txt(level,"每秒更新电量百分比；充电时向上走，使用电池时向下走。图线颜色会跟随当前实际功率方向变化。",13,false);
+  liveLevelChart=new BatteryTrendView(a,liveCurve,DARK,BatteryTrendView.LEVEL);a.add(level,liveLevelChart,-1,300,0,1);
+  txt(level,"这张图不要求录制：打开本页就开始，离开本页即停止并丢弃本次实时曲线。",12,false);
+ }
+ void startBatteryLive(){
+  stopBatteryLive();batteryLive=true;
+  if(batteryTick==null)batteryTick=new Runnable(){
+   @Override public void run(){
+    if(!batteryLive||!a.live||a.page!=5||liveRing==null)return;
+    updateBatteryLive();
+    if(batteryLive&&a.live&&a.page==5)batteryHandler.postDelayed(this,1000);
+   }
+  };
+  batteryHandler.removeCallbacks(batteryTick);batteryHandler.post(batteryTick);
+ }
+ void stopBatteryLive(){batteryLive=false;if(batteryTick!=null)batteryHandler.removeCallbacks(batteryTick);}
+ void pauseBatteryLive(){if(batteryTick!=null)batteryHandler.removeCallbacks(batteryTick);}
+ void resumeBatteryLive(){if(batteryLive&&batteryTick!=null&&a.live&&liveRing!=null){batteryHandler.removeCallbacks(batteryTick);batteryHandler.post(batteryTick);}}
+ void updateBatteryLive(){
+  BatteryGauge.Reading r=BatteryGauge.read(a);
+  if(liveRing==null)return;
+  boolean charging=Double.isFinite(r.chargeW)&&r.chargeW>0,discharging=Double.isFinite(r.dischargeW)&&r.dischargeW>0;
+  double watts=charging?r.chargeW:discharging?r.dischargeW:Double.isFinite(r.netW)?Math.abs(r.netW):Double.NaN;
+  int accent=charging?DARK:discharging?0xffd45f2d:SOFT,inkAccent=charging?DARK:discharging?0xffb45124:SOFT;
+  liveRing.setReading(r);
+  liveState.setText(charging?"正在充电":discharging?(r.plugged!=0?"接电 · 净放电":"正在放电"):r.plugged!=0?"外接电源":"电池状态");
+  livePowerValue.setText(Double.isFinite(watts)?Sample.fmt(watts,2)+" W":"—");livePowerValue.setTextColor(inkAccent);
+  String temp=r.temperatureC>=0?Sample.fmt(r.temperatureC,1)+"°C":"温度 —",volt=r.voltageV>0?Sample.fmt(r.voltageV,3)+" V":"电压 —",plug=BatteryGauge.plugLabel(r.plugged);
+  if(liveTempValue!=null){liveTempValue.setText(temp);liveVoltValue.setText(volt);livePlugValue.setText(plug);}
+  else if(liveDetail!=null)liveDetail.setText(temp+"   ·   "+volt+"   ·   "+plug);
+  if(liveCurve!=null){
+   float pct=Float.isFinite(r.percent)&&r.percent>=0?r.percent:Float.NaN,tempC=r.temperatureC>=0?r.temperatureC:Float.NaN;
+   liveCurve.addLive(SystemClock.elapsedRealtime()-liveStart,Double.isFinite(watts)?(float)watts:Float.NaN,pct,tempC);
+   liveCurve.trim(BATTERY_LIVE_WINDOW);
+   livePowerChart.setAccent(accent);liveLevelChart.setAccent(accent);
+   livePowerTitle.setText(charging?"实时充电功率":discharging?"实时放电功率":"实时功率");
+   liveLevelTitle.setText(charging?"充电趋势 · 电量":discharging?"耗电趋势 · 电量":"实时电量趋势");
+   livePowerChart.invalidate();liveLevelChart.invalidate();
+  }
  }
 }
