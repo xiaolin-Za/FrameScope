@@ -1,6 +1,7 @@
 package local.calmpad;
 import android.app.*;
 import android.content.*;
+import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 import android.os.*;
@@ -25,6 +26,28 @@ class Lab {
  void choose(String title,String key,String[] desc,int[] values,int def){
   int active=0;for(int j=0;j<values.length;j++)if(values[j]==prefs.getInt(key,def))active=j;
   new AlertDialog.Builder(a).setTitle(title).setSingleChoiceItems(desc,active,(d,n)->{prefs.edit().putInt(key,values[n]).apply();change();d.dismiss();home();}).setNegativeButton("取消",null).show();
+ }
+ void sizeDialog(){
+  final int[] values={50,60,70,80,90,100,110,120,130,150,175,200,250};
+  String[] labels=new String[values.length+1];labels[0]="自定义…";
+  int active=0;
+  for(int j=0;j<values.length;j++){labels[j+1]=values[j]+"%";if(values[j]==prefs.getInt("scale",100))active=j+1;}
+  new AlertDialog.Builder(a).setTitle("面板大小").setSingleChoiceItems(labels,active,(d,n)->{
+   d.dismiss();
+   if(n==0)customSize();else{prefs.edit().putInt("scale",values[n-1]).apply();change();home();}
+  }).setNegativeButton("取消",null).show();
+ }
+ void customSize(){
+  EditText input=new EditText(a);input.setInputType(InputType.TYPE_CLASS_NUMBER);input.setSingleLine();
+  input.setHint("例如 140");input.setText(String.valueOf(prefs.getInt("scale",100)));input.setSelection(input.getText().length());
+  new AlertDialog.Builder(a).setTitle("自定义大小（30–300%）").setMessage("输入整数百分比，应用到主摘要与展开面板。").setView(input)
+   .setPositiveButton("应用",(d,w)->{
+    try{
+     int v=Integer.parseInt(input.getText().toString().trim().replace("%","").trim());
+     if(v<30||v>300){a.toast("请输入 30–300 的整数百分比");return;}
+     prefs.edit().putInt("scale",v).apply();change();home();
+    }catch(Exception e){a.toast("请输入 30–300 的整数百分比");}
+   }).setNegativeButton("取消",null).setNeutralButton("快捷档位",(d,w)->sizeDialog()).show();
  }
  String speed(){int n=prefs.getInt("interval",0);return n>0?n+" ms":"默认";}
  void fields(){
@@ -96,7 +119,7 @@ class Lab {
   btn(right,"刷新速度     "+speed(),true,()->choose("概览、详情、悬浮窗与录制","interval",new String[]{"默认（沿用原速度）","0.5 秒","1 秒","1.5 秒","2 秒","3 秒","5 秒"},new int[]{0,500,1000,1500,2000,3000,5000},0));
   txt(right,"默认悬浮窗约 1 秒、概览 1.5 秒、详情 2 秒。高速采样会增加耗电，系统忙时可能延迟。",13,false);
   LinearLayout r=row(right);
-  btn(r,"大小  "+prefs.getInt("scale",100)+"%",false,()->choose("面板大小","scale",new String[]{"50%","60%","70%","80%","90%","100%","110%","120%","130%","150%","175%","200%","250%"},new int[]{50,60,70,80,90,100,110,120,130,150,175,200,250},100));
+  btn(r,"大小  "+prefs.getInt("scale",100)+"%",false,this::customSize);
   btn(r,"不透明度  "+prefs.getInt("opacity",90)+"%",false,()->choose("背景不透明度","opacity",new String[]{"45%","60%","75%","90%","100%"},new int[]{45,60,75,90,100},90));
   txt(right,"电池与温控",18,true);
   LinearLayout energy=row(right);btn(energy,"充电统计",false,()->battery(true));btn(energy,"放电统计",false,()->battery(false));
