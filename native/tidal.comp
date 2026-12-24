@@ -137,9 +137,8 @@ vec3 ocean(vec3 p,vec3 rd,float t){
  return mix(c,vec3(.5,.35,.29),smoothstep(24.,135.,t)*.8);
 }
 
-void main(){
- uvec2 pixel=gl_GlobalInvocationID.xy;if(pixel.x>=uint(width)||pixel.y>=uint(height))return;
- vec2 coord=vec2(pixel)+.5,size=vec2(width,height);
+vec3 samplePixel(vec2 coord){
+ vec2 size=vec2(width,height);
 
  float shot=floor(phase);
  float k=fract(phase);tm=motion;
@@ -165,6 +164,26 @@ void main(){
  float streak=exp(-abs(rd.y-sun.y)*170.)*exp(-abs(rd.x-sun.x)*5.);
  col+=streak*vec3(.34,.11,.026);
  col*=vec3(.94,.96,1.06)*(1.04-.38*dot(uv,uv));
+ return col;
+}
+void main(){
+ uvec2 pixel=gl_GlobalInvocationID.xy;if(pixel.x>=uint(width)||pixel.y>=uint(height))return;
+ vec2 coord=vec2(pixel)+.5;
+ int aa=quality>=3?4:quality==2?2:1;
+ vec3 col=vec3(0.);
+ for(int s=0;s<4;s++){
+  if(s>=aa)break;
+  vec2 offset=vec2(0.);
+  if(aa==2)offset=s==0?vec2(-.25,-.25):vec2(.25,.25);
+  else if(aa==4){
+   if(s==0)offset=vec2(-.375,-.125);
+   else if(s==1)offset=vec2(.125,-.375);
+   else if(s==2)offset=vec2(.375,.125);
+   else offset=vec2(-.125,.375);
+  }
+  col+=samplePixel(coord+offset);
+ }
+ col/=float(aa);
  col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14);
  col=pow(max(col,0.),vec3(.49));
  col+=(hash(coord)-.5)/216.;

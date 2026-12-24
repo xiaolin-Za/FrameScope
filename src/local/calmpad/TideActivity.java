@@ -16,7 +16,7 @@ import static android.opengl.GLES30.*;
 
 public final class TideActivity extends Activity implements GLSurfaceView.Renderer{
  static final int N=120,COUNT=N*3,PRE=18;
- static final String PREF="tideRTv4";
+ static final String PREF="tideRTv4",SCENE_VERSION="v5";
  static final String[] names={"迎潮海峡","高塔巡航","穿越环站"};
  GLSurfaceView surface;TextView title,meta,button,sub,back;ProgressBar progress;
  SharedPreferences db;volatile boolean pending,testing,paused,broken;int width,height,prog,blit,fbo,tex,pos,res,frame;
@@ -27,6 +27,10 @@ public final class TideActivity extends Activity implements GLSurfaceView.Render
  protected void onCreate(Bundle state){
   super.onCreate(state);db=getSharedPreferences(PREF,0);
   hardware=db.getInt("choice0",0)==1;spec=db.getInt("choice1",1);quality=db.getInt("choice2",2);secondsIndex=db.getInt("choice3",0);
+  if(!db.getBoolean("scene_v5",false)){
+   String old=db.getString("history","");SharedPreferences.Editor ed=db.edit().putBoolean("scene_v5",true).putInt("last",0).putInt("best",0).putString("lastSpec","");
+   if(!old.isEmpty())ed.putString("history","【v4 旧场景 · 仅留档】\n\n"+old);ed.apply();
+  }
   auto=state==null&&getIntent().getBooleanExtra("run",false);
   getWindow().getDecorView().setSystemUiVisibility(5894);
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff08191e);
@@ -58,6 +62,7 @@ public final class TideActivity extends Activity implements GLSurfaceView.Render
  long liveStart,lastUi,timeoutAt;int[] num=new int[3];volatile int token;
  java.util.ArrayList<Double> samples=new java.util.ArrayList<>();
  String label(){return (hardware?"Vulkan  /  ":"OpenGL ES  /  ")+presets[spec]+"  ·  "+qualityNames[quality];}
+ static String scoreKey(int s,int q,boolean hw){return SCENE_VERSION+"-"+s+"-"+q+"-"+hw;}
  boolean stress(){return secondsIndex>0;}
  void allocate(int w,int h){
   if(textureWidth==w)return;
@@ -71,14 +76,14 @@ public final class TideActivity extends Activity implements GLSurfaceView.Render
  }
  void idle(){
   compareBtn.setEnabled(true);
-  String key=spec+"-"+quality+"-"+hardware;
+  String key=scoreKey(spec,quality,hardware);
   String info=stress()?"持续 "+seconds[secondsIndex]+" 秒  ·  不计分":db.getInt(key,0)>0?"同规格最佳   "+db.getInt(key,0)+" 分":"360 帧   ·   点画面切换预览";
   sub.setText(info);button.setText(stress()?"开始压力测试":"开始跑分");title.setText("潮汐环站    /    TIDAL ARRAY");meta.setText(label());
  }
  void rules(){
-  StringBuilder b=new StringBuilder("每轮先预热 18 帧。短测三个镜头各 120 帧。持续压测循环播放三段镜头，达到时长后结束。固定离屏尺寸，显示时缩放。Vulkan 使用 KHR Ray Query 与三角形加速结构。OpenGL ES 以距离场求交。关闭二次光线时保留主射线与天空镜面颜色。\n\n短测渲染分 = 100 × 离屏平均 FPS，按分辨率、质量、光锥分别保存最佳。计时包含 CPU 提交至 GPU 完成，不含预热、合成和垂直同步。P95 表示 95% 的帧不超过此耗时。只有同一规格和场景版本适合比较。\n\n最近 10 轮\n");
+  StringBuilder b=new StringBuilder("每轮先预热 18 帧。短测三个镜头各 120 帧。持续压测循环播放三段镜头，达到时长后结束。固定离屏尺寸，显示时缩放。Vulkan v5 使用 KHR Ray Query 与三角形加速结构：质量档为反射与阴影时每像素 2 个采样，三重反射与软阴影时每像素 4 个旋转网格采样，每个采样都独立完成主射线、反射与软阴影，再合成抗锯齿结果。OpenGL ES 以距离场求交并叠加 3 条反射光线与软阴影，本版保持不变。关闭二次光线时保留主射线与天空镜面颜色。\n\n短测渲染分 = 100 × 离屏平均 FPS，按分辨率、质量、光锥分别保存最佳。计时包含 CPU 提交至 GPU 完成，不含预热、合成和垂直同步。P95 表示 95% 的帧不超过此耗时。v4 与 v5 的画质和压力不同，旧成绩只留档，不与 v5 比较或混入最佳。\n\n最近 10 轮\n");
   b.append(db.getString("history","暂无记录"));
-  new AlertDialog.Builder(this).setTitle("潮汐环站   /   v4").setMessage(b.toString()).setPositiveButton("关闭",null).show();
+  new AlertDialog.Builder(this).setTitle("潮汐环站   /   v5").setMessage(b.toString()).setPositiveButton("关闭",null).show();
  }
   void startTest(){
   if(broken||paused||pending||testing)return;
@@ -157,12 +162,12 @@ public final class TideActivity extends Activity implements GLSurfaceView.Render
   testing=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   double total=shots[0]+shots[1]+shots[2];int n=samples.size();
   if(total<=0||n==0){cancel("计时失败");return;}
-  double fps=n*1000./total;int score=(int)Math.round(100*fps);String key=spec+"-"+quality+"-"+hardware;int best=Math.max(score,db.getInt(key,0));
+  double fps=n*1000./total;int score=(int)Math.round(100*fps);String key=scoreKey(spec,quality,hardware);int best=Math.max(score,db.getInt(key,0));
   double low=0,high=0;int chunk=Math.max(1,n/5);
   for(int j=0;j<chunk;j++){low+=samples.get(j);high+=samples.get(n-1-j);}
   Collections.sort(samples);
   String stats=String.format(Locale.US,"%.1f FPS   ·   平均 %.2f ms   ·   P95 %.2f ms",fps,total/n,samples.get((int)Math.ceil(.95*n)-1));
-  StringBuilder history=new StringBuilder(android.text.format.DateFormat.format("MM-dd HH:mm",System.currentTimeMillis())+"   "+label()+"\n"+(stress()?seconds[secondsIndex]+" 秒压测":score+" 分")+"    "+stats);
+  StringBuilder history=new StringBuilder(android.text.format.DateFormat.format("MM-dd HH:mm",System.currentTimeMillis())+"   "+SCENE_VERSION+"   "+label()+"\n"+(stress()?seconds[secondsIndex]+" 秒压测":score+" 分")+"    "+stats);
   int count=1;for(String l:db.getString("history","").split("\n\n"))if(!l.isEmpty()&&count++<10)history.append("\n\n").append(l);
   SharedPreferences.Editor ed=db.edit().putString("history",history.toString());
   if(!stress())ed.putInt("last",score).putString("lastSpec",label()).putInt("best",best).putInt(key,best);ed.apply();

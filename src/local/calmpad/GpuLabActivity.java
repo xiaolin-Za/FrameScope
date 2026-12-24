@@ -702,7 +702,7 @@ public class GpuLabActivity extends Activity {
                 Motion.tint(item,on?0xff185a53:0xffecf1ef,on?0xffffffff:0xff38534f);
             }
         }
-        int best=p.getInt(selected[1]+"-"+selected[2]+"-"+(selected[0]==1),0);
+        int best=p.getInt(TideActivity.scoreKey(selected[1],selected[2],selected[0]==1),0);
         tideStatus.setText(selected[3]!=0?"持续压测  ·  不计分，按设定时长结束":best>0?"同规格最佳   "+best+" 分":"固定 360 帧    /    独立计分");
         runTide.setText(selected[3]==0?"开始 3D 跑分    ›":"开始 "+TideActivity.seconds[selected[3]]+" 秒压测    ›");
     }
@@ -716,7 +716,7 @@ public class GpuLabActivity extends Activity {
         ((GradientDrawable)launch.getBackground()).setCornerRadius(dp(20));
         launch.setPadding(dp(18),dp(14),dp(18),dp(14));
         add(launch,text("3D 渲染跑分     /     TIDAL ARRAY",12,0xffadeddc,true),-1,-2,0);
-        addM(launch,text("潮汐环站",24,0xffffffff,true),-1,-2,0,0,5,0,3);
+        addM(launch,text("潮汐环站  ·  v5",24,0xffffffff,true),-1,-2,0,0,5,0,3);
         tideStatus=text("",13,0xffffe7ce,false);add(launch,tideStatus,-1,-2,0);
         addM(card,launch,-1,-2,0,0,0,0,7);
         String[][] labels={{"OpenGL ES 3.0","Vulkan Ray Query"},TideActivity.presets,{"关闭","反射","反射＋阴影","三重重载"},{"跑分","30 秒","60 秒","3 分钟","5 分钟"}};
