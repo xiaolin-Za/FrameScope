@@ -399,6 +399,7 @@ class Lab {
    LinearLayout metrics=a.box(false);metrics.setGravity(Gravity.CENTER_VERTICAL);a.add(body,metrics,0,136,1.35f,0);
    LinearLayout mTemp=batteryMetric("电池温度",temp),mVolt=batteryMetric("电池电压",volt),mPlug=batteryMetric("供电方式",BatteryGauge.plugLabel(r.plugged));
    liveTempValue=(TextView)mTemp.getChildAt(1);liveVoltValue=(TextView)mVolt.getChildAt(1);livePlugValue=(TextView)mPlug.getChildAt(1);
+   liveTempValue.setTextColor(SignalColors.batteryTemperatureOnLight(r.temperatureC));
    a.add(metrics,mTemp,0,102,1,5);a.add(metrics,mVolt,0,102,1,5);a.add(metrics,mPlug,0,102,1,5);
   }else{
    liveDetail=a.txt(temp+"   ·   "+volt+"   ·   "+BatteryGauge.plugLabel(r.plugged),12,SOFT,false);a.add(info,liveDetail,-1,-2,0,2);
@@ -498,8 +499,14 @@ class Lab {
   liveState.setText(charging?"正在充电":discharging?(r.plugged!=0?"接电 · 净放电":"正在放电"):r.plugged!=0?"外接电源":"电池状态");
   livePowerValue.setText(Double.isFinite(watts)?Sample.fmt(watts,2)+" W":"—");livePowerValue.setTextColor(inkAccent);
   String temp=r.temperatureC>=0?Sample.fmt(r.temperatureC,1)+"°C":"温度 —",volt=r.voltageV>0?Sample.fmt(r.voltageV,3)+" V":"电压 —",plug=BatteryGauge.plugLabel(r.plugged);
-  if(liveTempValue!=null){liveTempValue.setText(temp);liveVoltValue.setText(volt);livePlugValue.setText(plug);}
-  else if(liveDetail!=null)liveDetail.setText(temp+"   ·   "+volt+"   ·   "+plug);
+   if(liveTempValue!=null){
+    liveTempValue.setText(temp);liveTempValue.setTextColor(SignalColors.batteryTemperatureOnLight(r.temperatureC));
+    liveVoltValue.setText(volt);livePlugValue.setText(plug);
+   }else if(liveDetail!=null){
+    String tail="   ·   "+volt+"   ·   "+plug;android.text.SpannableStringBuilder detail=new android.text.SpannableStringBuilder(temp+tail);
+    if(r.temperatureC>=0)detail.setSpan(new android.text.style.ForegroundColorSpan(SignalColors.batteryTemperatureOnLight(r.temperatureC)),0,temp.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    liveDetail.setText(detail);
+   }
   if(liveCurve!=null){
    float pct=Float.isFinite(r.percent)&&r.percent>=0?r.percent:Float.NaN,tempC=r.temperatureC>=0?r.temperatureC:Float.NaN;
    liveCurve.addLive(SystemClock.elapsedRealtime()-liveStart,Double.isFinite(watts)?(float)watts:Float.NaN,pct,tempC);

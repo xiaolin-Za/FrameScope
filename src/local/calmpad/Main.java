@@ -88,7 +88,7 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(43);
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(47);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -828,7 +828,7 @@ public class Main extends Activity {
  }
  void settings(){
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),"打开 Scene","操作记录","使用说明"};
- new AlertDialog.Builder(this).setTitle("帧迹  4.0.0").setItems(menu,(dialog,n)->{
+ new AlertDialog.Builder(this).setTitle("帧迹  4.2.1").setItems(menu,(dialog,n)->{
    switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:launchScene();break;case 4:report("操作记录",pref.getString("log","暂无记录"));break;case 5:help();break;}
   }).show();
  }

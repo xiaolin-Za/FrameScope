@@ -12,7 +12,7 @@ final class Board extends View{
  int[][] f=new int[8][3];
  long[] prev=new long[9],rest=new long[9];
  float[][] loads=new float[9][10];
- float gpu=-1,ct=-1,gt=-1;
+ float gpu=-1,ct=-1,gt=-1,btempC=-1;
  long total,free,swap,sfree,cached,rawFree,when,gpuAt;
  Map<Integer,Double> times=new HashMap<>();
  String[] names=new String[5];double[] pct=new double[5];
@@ -42,7 +42,8 @@ final class Board extends View{
   removeCallbacks(job);postDelayed(job,Sample.interval(a.pref,1500));
    BatteryGauge.Reading battery=BatteryGauge.read(a);
    batt=battery.percent>=0?String.format(Locale.US,"%.0f%%   %.2f V",battery.percent,battery.voltageV):"—";
-   btemp=battery.temperatureC>=0?fmt("%.1f°C",battery.temperatureC):"—";
+   btempC=battery.temperatureC;
+   btemp=btempC>=0?fmt("%.1f°C",btempC):"—";
    String discharge=Double.isFinite(battery.dischargeW)
       ?(battery.dischargeW<BatteryGauge.POWER_EPSILON_W?"<0.01 W":fmt("%.2f W",battery.dischargeW)):"—";
    String charge=Double.isFinite(battery.chargeW)
@@ -129,15 +130,16 @@ final class Board extends View{
  void cpu(){
   box(8,6,748,373,26,0xff103e3b);
   strong("处理器负载",36,39,18,-1);l(Build.SOC_MODEL+"   /   6 + 2 核",36,66,14,0xffafd3c8);
-  strong(filled>0?percent(loads[0][9]):"—",33,114,52,-1);
+  strong(filled>0?percent(loads[0][9]):"—",33,114,52,SignalColors.loadOnDark(filled>0?loads[0][9]*100f:-1));
   l(ct>=0?fmt("核心最高温度   %.1f°C",ct):"正在读取温度",36,158,14,sea);
   l("CPU  使用率",247,35,14,0xffc3e0d9);right("最近 40 次采样",716,35,13,0xffb0cdc6);trend();
   box(36,181,718,182,0,0x2fffffff);
   for(int j=0;j<8;j++){
-   float x=36+174*(j%4),y=210+81*(j/4);int color=j<6?sea:0xffffb48f;
-   l("核心 "+j,x,y,13,0xffc8dfd9);right(filled>0?percent(loads[j+1][9]):"—",x+144,y,14,color);
+   float x=36+174*(j%4),y=210+81*(j/4);float v=filled>0?loads[j+1][9]:Float.NaN;
+   int color=SignalColors.loadOnDark(v*100f);
+   l("核心 "+j,x,y,13,0xffc8dfd9);right(filled>0?percent(v):"—",x+144,y,14,color);
    box(x,y+14,x+144,y+19,3,0x26ffffff);
-   float v=loads[j+1][9];if(v>0)box(x,y+14,x+144*v,y+19,3,color);
+   if(v>0)box(x,y+14,x+144*v,y+19,3,color);
    strong(f[j][0]>0?f[j][0]+" MHz":"—",x,y+39,17,-1);
   }
  }
@@ -168,16 +170,21 @@ final class Board extends View{
   box(765,257,1187,481,25,0xffffe8da);strong("图形处理器",791,291,19,ink);
   box(1051,275,1163,308,17,0xfffffaf6);mid(!a.probing?"采样频率  ›":"采样中…",1107,291,14,coral,true);
   l(renderer,791,321,14,0xff795944);
-  strong(percent(gpu),790,366,32,ink);strong(gt<0?"—":fmt("%.1f°C",gt),991,366,32,ink);
+  float load=gpu>=0&&Float.isFinite(gpu)?gpu:Float.NaN;int loadColor=SignalColors.loadOnLight(load*100f);
+  strong(percent(gpu),790,366,32,loadColor);strong(gt<0?"—":fmt("%.1f°C",gt),991,366,32,ink);
   long age=(SystemClock.elapsedRealtime()-gpuAt)/1000;
   l("GPU 负载"+(gpu>=0&&age>1?" · "+age+" 秒前":""),791,397,14,0xff795944);l("最高温度",991,397,14,0xff795944);
-  box(791,420,1161,421,0,0x22a55430);
+  box(791,416,1161,423,3,0x33a55430);
+  if(Float.isFinite(load)&&load>0)box(791,416,791+370*Math.min(1,load),423,3,loadColor);
   l("最近频率",791,450,14,0xff795944);right(clock.equals("点按采样")?"尚未采样":clock,1160,450,15,coral);
  }
  void device(){
   box(765,497,1187,696,25,snow);
   strong("电池与设备",791,530,19,ink);right(Math.round(a.getDisplay().getRefreshRate())+" Hz   ·   监测  ›",1160,530,15,green);
-  l("电池",791,568,14,sub);right(batt+"     "+btemp,1160,568,15,ink);
+   l("电池",791,568,14,sub);
+   p.setTypeface(Typeface.DEFAULT);p.setTextSize(15);float tempWidth=p.measureText(btemp);
+   right(batt,1160-tempWidth-20,568,15,ink);
+   right(btemp,1160,568,15,SignalColors.batteryTemperatureOnLight(btempC));
    l("充放功率",791,601,14,sub);right(power,1160,601,15,ink);
   l(Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE,791,634,14,sub);right(fmt("可用存储  %.1f GiB",new android.os.StatFs(a.getFilesDir().getPath()).getAvailableBytes()/1073741824.),1160,634,14,ink);
   l("开机时长",791,667,14,sub);right(uptime,1160,667,15,ink);

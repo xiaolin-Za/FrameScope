@@ -159,6 +159,8 @@ class IgniteTrend extends View {
     private int count;
     private long totalMs;
     private long elapsedMs;
+    private int fillTop = 0x55ff9a5a, fillBottom = 0x08ff9a5a, lineColor = 0xffef7547;
+    private int dotHalo = 0x33ef7547, dotInner = 0xfffff6e5, dotCore = 0xffef7547;
 
     IgniteTrend(Context context) {
         super(context);
@@ -169,6 +171,12 @@ class IgniteTrend extends View {
         this.totalMs = totalMs;
         elapsedMs = 0;
         count = 0;
+        invalidate();
+    }
+
+    void setColors(int fillTop,int fillBottom,int lineColor,int dotHalo,int dotInner,int dotCore) {
+        this.fillTop=fillTop;this.fillBottom=fillBottom;this.lineColor=lineColor;
+        this.dotHalo=dotHalo;this.dotInner=dotInner;this.dotCore=dotCore;
         invalidate();
     }
 
@@ -265,21 +273,21 @@ class IgniteTrend extends View {
         fill.close();
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(new LinearGradient(0, top, 0, bottom,
-                new int[]{0x55ff9a5a, 0x08ff9a5a}, null, Shader.TileMode.CLAMP));
+                new int[]{fillTop, fillBottom}, null, Shader.TileMode.CLAMP));
         canvas.drawPath(fill, paint);
         paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(density * 2.2f);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setColor(0xffef7547);
+        paint.setColor(lineColor);
         canvas.drawPath(line, paint);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0x33ef7547);
+        paint.setColor(dotHalo);
         canvas.drawCircle(lastX, lastY, density * 7f, paint);
-        paint.setColor(0xfffff6e5);
+        paint.setColor(dotInner);
         canvas.drawCircle(lastX, lastY, density * 3.8f, paint);
-        paint.setColor(0xffef7547);
+        paint.setColor(dotCore);
         canvas.drawCircle(lastX, lastY, density * 2.2f, paint);
         text.setColor(0xff5e766e);
         text.setTextSize(density * 10.5f);

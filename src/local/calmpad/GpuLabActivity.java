@@ -60,22 +60,18 @@ public class GpuLabActivity extends Activity {
     private static final String HISTORY = "history";
     private static final String BEST_SCORE = "quick_best_score";
     private static final String INTRO_TEXT =
-            "01  FP32 向量｜4 路 vec4 独立乘加，测单精度峰值。\n"
-                    + "02  半精度 mediump｜同一内核走 mediump，对比驱动半精度路径；是否 FP16 由 GPU 决定。\n"
-                    + "03  FP32 矩阵向量｜mat4 × vec4 迭代，四组结果，贴近图形矩阵运算。\n"
-                    + "04  INT32 整数｜uvec4 独立乘加，成绩单位 GOPS（十亿次整数运算/秒）。\n"
-                    + "05  内存带宽｜64 MiB 双缓冲拷贝，读写合计 128 MiB / 轮，成绩单位 GB/s。\n"
-                    + "3D 渲染跑分｜潮汐环站，自选分辨率与光线追踪质量，独立计分。\n"
-                    + "专项烤机｜可选 MADD / MUL / ADD / MADD+ADD、vec4 / vec3 / vec2 / 标量、FP32 / mediump，预设 30 / 60 / 180 秒、自定义 5–3600 秒或永续手动停止，观察算力、温度和功耗曲线。\n"
-                    + "读分口径｜乘加计 2 FLOPs，乘或加计 1 FLOP；三轮取中位数并用 glFinish 同步的墙钟时间。成绩不是硬件理论峰值，温度、供电和后台负载都会影响结果；关闭悬浮窗可减少干扰。\n"
-                    + "综合算力分｜一轮体检五项等权折算，YLP-W00 实测基准对应 1000 分；点按「帧迹算力分」卡可看完整口径。";
+            "GPU 专项｜所选 OpenGL ES 3.1 算力内核持续运行到设定时长，可选 FP32 / mediump、vec4 / vec3 / vec2 / 标量、MADD / MUL / ADD / MADD+ADD；每次提交用 glFinish 等待完成，按实际完成的 FLOPs 统计 GFLOPS。\n"
+                    + "CPU 专项｜可选 FP32 / FP64、MADD / MUL / ADD / MADD+ADD 和 1 / 2 / 4 线程或全核；每个线程有 4 条独立累加链持续做浮点运算，按完成的运算量统计 CPU GFLOPS。\n"
+                    + "CPU + GPU 双烤｜GPU 内核和 CPU 浮点内核按各自配置同步起停，两路 GFLOPS、尾段保持和最高温度分开显示与留档；时长可选 30 / 60 / 180 秒、自定义 5–3600 秒或永续手动停止。\n"
+                    + "3D 渲染跑分｜潮汐环站独立保留，自选 OpenGL ES / Vulkan、分辨率、光线追踪质量与时长，按离屏帧率独立计分。\n"
+                    + "口径｜烤机使用自定义内核与时长，不生成综合分；GFLOPS 为所选运算口径下的实测吞吐，不是硬件理论峰值，温度、供电和后台负载都会影响结果。";
     private static final String SCORE_TEXT =
             "帧迹算力分是帧迹内部的相对跑分，只比较本应用标准五项体检：\n\n"
                     + "分数 = 1000 ×（FP32 ÷ 1787.7 + mediump ÷ 1964.0 + 矩阵 ÷ 2101.3 + INT32 ÷ 797.6 + 带宽 ÷ 24.7）÷ 5\n\n"
                     + "五项等权，FP32、mediump、矩阵单位 GFLOPS，INT32 单位 GOPS，带宽单位 GB/s；结果四舍五入到整数。参考值来自 YLP-W00 的公开实测样本，恰好对应 1000 分。\n\n"
                     + "它不是安兔兔、3DMark 等第三方跑分，也不代表游戏帧率。分数受温度、供电、驱动和后台负载影响，请结合原始五项成绩和测试状态判断。\n\n"
                     + "结果卡同时显示最近一次完整闪测的「本次」分数和历史最高的「最高」分数，两者都保存在本机，重启应用后仍保留。清空测试档案会同时清空最高分。\n\n"
-                    + "只有标准「一轮体检」会生成算力分。烤机使用自定义内核和时长，不生成这项分数。潮汐环站在独立的 3D 渲染入口计分。";
+                    + "只有标准「一轮体检」会生成算力分。烤机使用自定义内核和时长，不生成这项分数。双烤时 CPU 与 GPU 同时加载，但页面 GFLOPS、平均值和峰值只统计 GPU 内核，并同时记录最高 GPU 与 CPU 温度。潮汐环站在独立的 3D 渲染入口计分。";
 
     private static final int BG = 0xfff3f0e7;
     private static final int INK = 0xff173f37;
@@ -127,6 +123,7 @@ public class GpuLabActivity extends Activity {
     private static final int[] CURVE_COLOR_B = {
             0xff8debd0, 0xff75d9f0, 0, 0xff8debd0, 0, 0, 0, 0
     };
+    private static final int[] CURVE_ORDER = {1, 0, 2, 3, 4, 5, 6, 7};
     private static final int[] HW_REFRESH_MS = {500, 1000, 2000, 5000};
     private static final String[] HW_REFRESH_LABELS =
             {"0.5 秒 · 高频", "1 秒 · 默认", "2 秒", "5 秒"};
@@ -147,6 +144,9 @@ public class GpuLabActivity extends Activity {
     private boolean ready;
     private boolean busy;
     private boolean stressRunning;
+    private static final int MODE_GPU = 0, MODE_CPU = 1, MODE_DUAL = 2;
+    private int stressMode = MODE_DUAL, runMode = MODE_GPU;
+    private int runCpuThreads;
     private int runToken;
     private int stressDurationS = 60;
     private long stressDurationMs = 60000L;
@@ -156,10 +156,22 @@ public class GpuLabActivity extends Activity {
     private String kernelOp = "MADD";
     private int kernelWidth = 4;
     private boolean kernelHalf = false;
+    private String cpuOp = "MADD";
+    private boolean cpuDouble = false;
+    private int cpuThreadRequested = 0;
     private final TextView[] opChips = new TextView[4];
     private final TextView[] widthChips = new TextView[4];
     private final TextView[] precisionChips = new TextView[2];
     private TextView kernelSummary;
+    private final TextView[] cpuOpChips = new TextView[4];
+    private final TextView[] cpuPrecisionChips = new TextView[2];
+    private final TextView[] cpuThreadChips = new TextView[4];
+    private TextView cpuKernelSummary;
+    private LinearLayout gpuChooserBox, cpuChooserBox;
+    private final ArrayList<GpuEngine.StressSample> liveCpuStress = new ArrayList<>();
+    private GpuEngine.StressResult runGpuResult, runCpuResult;
+    private boolean gpuResultReady, cpuResultReady;
+    private final ExecutorService cpuExec = Executors.newSingleThreadExecutor();
 
     private Telemetry latest = new Telemetry();
     private double runMaxGpu = -1;
@@ -194,13 +206,21 @@ public class GpuLabActivity extends Activity {
     private double quickLatestScore = -1;
     private long quickBestScore = -1;
     private TextView stressStart;
+    private TextView stressModeNote;
+    private TextView stressMaxTempLabel;
     private TextView stressCurrent;
     private TextView stressAverage;
     private TextView stressPeak;
     private TextView stressMaxTemp;
+    private LinearLayout stressGpuStats, stressCpuStats;
+    private TextView stressCpuCurrent, stressCpuAverage, stressCpuPeak, stressCpuMaxTemp;
     private TextView stressStatusLine;
     private ProgressBar stressProgress;
     private IgniteTrend stressChart;
+    private IgniteTrend stressCpuChart;
+    private TextView gpuOnlyChip;
+    private TextView cpuOnlyChip;
+    private TextView dualBurnChip;
     private final TextView[] durationChips = new TextView[DURATIONS.length];
     private TextView customDurationChip;
     private TextView unlimitedDurationChip;
@@ -269,6 +289,13 @@ public class GpuLabActivity extends Activity {
         double maxCpuTemp = -1;
         double maxDischarge = -1;
         double maxCharge = -1;
+        boolean gpuBurn = true;
+        boolean cpuBurn;
+        int cpuThreads;
+        double cpuAverage = -1;
+        double cpuPeak = -1;
+        double cpuRetention = -1;
+        String cpuMode = "";
         String mode = "";
 
         JSONObject toJson() throws Exception {
@@ -291,6 +318,13 @@ public class GpuLabActivity extends Activity {
             o.put("maxCpuTemp", maxCpuTemp);
             o.put("maxDischarge", maxDischarge);
             o.put("maxCharge", maxCharge);
+            o.put("gpuBurn", gpuBurn);
+            o.put("cpuBurn", cpuBurn);
+            o.put("cpuThreads", cpuThreads);
+            o.put("cpuAverage", cpuAverage);
+            o.put("cpuPeak", cpuPeak);
+            o.put("cpuRetention", cpuRetention);
+            o.put("cpuMode", cpuMode == null ? "" : cpuMode);
             o.put("mode", mode == null ? "" : mode);
             return o;
         }
@@ -315,6 +349,13 @@ public class GpuLabActivity extends Activity {
             r.maxCpuTemp = o.optDouble("maxCpuTemp", -1);
             r.maxDischarge = o.optDouble("maxDischarge", -1);
             r.maxCharge = o.optDouble("maxCharge", -1);
+            r.gpuBurn = o.optBoolean("gpuBurn", true);
+            r.cpuBurn = o.optBoolean("cpuBurn", false);
+            r.cpuThreads = o.optInt("cpuThreads", 0);
+            r.cpuAverage = o.optDouble("cpuAverage", -1);
+            r.cpuPeak = o.optDouble("cpuPeak", -1);
+            r.cpuRetention = o.optDouble("cpuRetention", -1);
+            r.cpuMode = o.optString("cpuMode", "");
             r.mode = o.optString("mode", "");
             return r;
         }
@@ -337,6 +378,16 @@ public class GpuLabActivity extends Activity {
             stressDurationS = 60;
         }
         stressDurationMs = stressDurationS * 1000L;
+        stressMode = prefs.getInt("stress_mode", MODE_DUAL);
+        if (stressMode < MODE_GPU || stressMode > MODE_DUAL) stressMode = MODE_DUAL;
+        cpuOp = prefs.getString("cpu_op", "MADD");
+        boolean knownCpuOp = false;
+        for (String candidate : CpuBurner.OPS) if (candidate.equals(cpuOp)) knownCpuOp = true;
+        if (!knownCpuOp) cpuOp = "MADD";
+        cpuDouble = prefs.getBoolean("cpu_fp64", false);
+        cpuThreadRequested = prefs.getInt("cpu_threads", 0);
+        if (cpuThreadRequested != 0 && cpuThreadRequested != 1
+                && cpuThreadRequested != 2 && cpuThreadRequested != 4) cpuThreadRequested = 0;
         loadHardwarePrefs();
         loadHistory();
         buildUi();
@@ -394,6 +445,7 @@ public class GpuLabActivity extends Activity {
             if (engine != null) engine.close();
         });
         engineExec.shutdown();
+        cpuExec.shutdownNow();
         telemetryExec.shutdownNow();
         freqExec.shutdownNow();
         super.onDestroy();
@@ -524,11 +576,9 @@ public class GpuLabActivity extends Activity {
         columns.addView(right, rlp);
         left.addView(buildHero(), new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        addM(left, buildQuickCard(), LinearLayout.LayoutParams.MATCH_PARENT,
+        addM(left, buildStressCard(), LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 13, 0, 0);
         addM(left, buildRenderCard(), LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 13, 0, 0);
-        addM(left, buildStressCard(), LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 0, 0, 0);
         right.addView(buildTelemetryCard(), new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -554,7 +604,7 @@ public class GpuLabActivity extends Activity {
         titleCol.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout titleRow = rowBox();
         add(titleRow, text("算力测试", 28, INK, true), -2, -2, 0);
-        TextView badge = text("GPU 算力实验室", 11, 0xffa74425, true);
+        TextView badge = text("CPU / GPU 算力实验室", 11, 0xffa74425, true);
         badge.setGravity(Gravity.CENTER);
         badge.setBackground(rounded(0xffffe3d2, 10));
         badge.setPadding(dp(10), dp(4), dp(10), dp(4));
@@ -588,7 +638,7 @@ public class GpuLabActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
         clp.setMargins(dp(24), dp(17), dp(166), dp(17));
         hero.addView(content, clp);
-        TextView kicker = text("IGNITE  /  GPU COMPUTE LAB", 10, GOLD, true);
+        TextView kicker = text("IGNITE  /  CPU + GPU STRESS LAB", 10, GOLD, true);
         kicker.setLetterSpacing(0.13f);
         add(content, kicker, -1, -2, 0);
         LinearLayout valueRow = rowBox();
@@ -598,9 +648,9 @@ public class GpuLabActivity extends Activity {
         heroUnit = text("GFLOPS", 17, GOLD, true);
         addM(valueRow, heroUnit, -2, -2, 0, 8, 23, 0, 0);
         addM(content, valueRow, -1, -2, 0, 0, 2, 0, 0);
-        heroLabel = text("FP32 单精度实测峰值", 14, MINT, true);
+        heroLabel = text("稳定烤机 · 选择内核与时长", 14, MINT, true);
         addM(content, heroLabel, -1, -2, 0, 0, 3, 0, 0);
-        heroSub = text("5 项实测 · 独立 3D 渲染 · 可记录 · 可复测", 11, 0xffa9c9bd, false);
+        heroSub = text("CPU 浮点专项 · GPU 算力专项 · CPU + GPU 双烤", 11, 0xffa9c9bd, false);
         addM(content, heroSub, -1, -2, 0, 0, 5, 0, 0);
         mainButton = text("正在载入 GPU…", 15, 0xff153b33, true);
         mainButton.setGravity(Gravity.CENTER);
@@ -608,7 +658,7 @@ public class GpuLabActivity extends Activity {
         mainButton.setPadding(dp(16), 0, dp(16), 0);
         mainButton.setOnClickListener(v -> {
             if (busy) cancelCurrent();
-            else startQuick();
+            else startStress();
         });
         addM(content, mainButton, dp(232), dp(42), 0, 0, 10, 0, 0);
         dial = new IgniteDial(this);
@@ -790,9 +840,27 @@ public class GpuLabActivity extends Activity {
         setPill(stressStatus, "未开始", 0xffe6eee8, SOFT);
         add(head, stressStatus, -2, -2, 0);
         addM(card, head, -1, -2, 0, 0, 0, 0, 3);
-        addM(card, text("让选定的内核持续运转，看温度上来后还能留下多少算力。",
+        addM(card, text("CPU 与 GPU 各有可调内核，也可以双烤；看温度上来后还能留下多少算力。",
                 12, SOFT, false), -1, -2, 0, 0, 0, 0, 7);
+        LinearLayout modeRow = rowBox();
+        add(modeRow, text("负载模式", 11.5f, MUTED, true), -2, -2, 0);
+        gpuOnlyChip = kernelChip("GPU 专项", 90);
+        gpuOnlyChip.setBackground(rounded(0xffe9efe8, 11));
+        gpuOnlyChip.setOnClickListener(v -> selectStressMode(MODE_GPU));
+        addM(modeRow, gpuOnlyChip, dp(92), dp(32), 0, 5, 0, 0, 0);
+        cpuOnlyChip = kernelChip("CPU 专项", 90);
+        cpuOnlyChip.setBackground(rounded(0xffe9efe8, 11));
+        cpuOnlyChip.setOnClickListener(v -> selectStressMode(MODE_CPU));
+        addM(modeRow, cpuOnlyChip, dp(92), dp(32), 0, 5, 0, 0, 0);
+        dualBurnChip = kernelChip("CPU + GPU 双烤", 126);
+        dualBurnChip.setBackground(rounded(0xffe9efe8, 11));
+        dualBurnChip.setOnClickListener(v -> selectStressMode(MODE_DUAL));
+        addM(modeRow, dualBurnChip, dp(132), dp(32), 0, 5, 0, 0, 0);
+        addM(card, modeRow, -1, -2, 0, 0, 2, 0, 0);
+        stressModeNote = text("", 11.5f, SOFT, false);
+        addM(card, stressModeNote, -1, -2, 0, 0, 5, 0, 0);
         addKernelChooser(card);
+        addCpuKernelChooser(card);
         LinearLayout controls = rowBox();
         add(controls, text("持续时长", 11.5f, MUTED, true), -2, -2, 0);
         for (int i = 0; i < DURATIONS.length; i++) {
@@ -829,18 +897,30 @@ public class GpuLabActivity extends Activity {
             if (busy) cancelCurrent();
             else startStress();
         });
-        addM(controls, stressStart, dp(126), dp(38), 0, 6, 0, 0, 0);
+        addM(controls, stressStart, dp(158), dp(38), 0, 6, 0, 0, 0);
         addM(card, controls, -1, -2, 0, 0, 9, 0, 0);
-        LinearLayout stats = rowBox();
-        stats.setGravity(Gravity.TOP);
-        stressCurrent = addStressStat(stats, "当前 GFLOPS", "—");
-        stressAverage = addStressStat(stats, "平均 GFLOPS", "—");
-        stressPeak = addStressStat(stats, "峰值 GFLOPS", "—");
-        stressMaxTemp = addStressStat(stats, "最高 GPU", "—");
-        addM(card, stats, -1, -2, 0, 0, 10, 0, 0);
+        stressGpuStats = rowBox();
+        stressGpuStats.setGravity(Gravity.TOP);
+        stressCurrent = addStressStat(stressGpuStats, "当前 GPU GFLOPS", "—");
+        stressAverage = addStressStat(stressGpuStats, "平均 GPU GFLOPS", "—");
+        stressPeak = addStressStat(stressGpuStats, "峰值 GPU GFLOPS", "—");
+        stressMaxTemp = addStressStat(stressGpuStats, "最高 GPU", "—");
+        stressMaxTempLabel = (TextView) ((LinearLayout) stressMaxTemp.getParent()).getChildAt(0);
+        addM(card, stressGpuStats, -1, -2, 0, 0, 10, 0, 0);
         stressChart = new IgniteTrend(this);
         stressChart.clear(stressDurationMs);
-        addM(card, stressChart, -1, dp(154), 0, 0, 9, 0, 0);
+        addM(card, stressChart, -1, dp(146), 0, 0, 7, 0, 0);
+        stressCpuStats = rowBox();
+        stressCpuStats.setGravity(Gravity.TOP);
+        stressCpuCurrent = addStressStat(stressCpuStats, "当前 CPU GFLOPS", "—");
+        stressCpuAverage = addStressStat(stressCpuStats, "平均 CPU GFLOPS", "—");
+        stressCpuPeak = addStressStat(stressCpuStats, "峰值 CPU GFLOPS", "—");
+        stressCpuMaxTemp = addStressStat(stressCpuStats, "最高 CPU", "—");
+        addM(card, stressCpuStats, -1, -2, 0, 0, 10, 0, 0);
+        stressCpuChart = new IgniteTrend(this);
+        stressCpuChart.clear(stressDurationMs);
+        stressCpuChart.setColors(0x5500a88f, 0x0800a88f, 0xff008b78, 0x33008b78, 0xfff0fffa, 0xff008b78);
+        addM(card, stressCpuChart, -1, dp(146), 0, 0, 7, 0, 0);
         stressProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         stressProgress.setMax(1000);
         stressProgress.setProgress(0);
@@ -850,6 +930,8 @@ public class GpuLabActivity extends Activity {
         stressStatusLine = text("等待点火。持续烤机会升温，建议保持通风并从 30 秒开始。", 11.5f, SOFT, false);
         addM(card, stressStatusLine, -1, -2, 0, 0, 4, 0, 0);
         updateDurationChips();
+        updateStressModeChips();
+        updateCpuKernelChips();
         return card;
     }
 
@@ -862,9 +944,11 @@ public class GpuLabActivity extends Activity {
 
     private void addKernelChooser(LinearLayout card) {
         LinearLayout box = colBox();
+        gpuChooserBox = box;
         box.setGravity(Gravity.TOP);
         box.setBackground(rounded(0xfff4f6ef, 16));
         box.setPadding(dp(11), dp(8), dp(11), dp(9));
+        add(box, text("GPU 内核  ·  算力专项", 12, INK, true), -1, -2, 0);
         LinearLayout first = rowBox();
         add(first, text("精度", 11.5f, MUTED, true), -2, -2, 0);
         precisionChips[0] = kernelChip("FP32", 50);
@@ -903,11 +987,149 @@ public class GpuLabActivity extends Activity {
         updateKernelChips();
     }
 
+    private void addCpuKernelChooser(LinearLayout card) {
+        LinearLayout box = colBox();
+        cpuChooserBox = box;
+        box.setGravity(Gravity.TOP);
+        box.setBackground(rounded(0xfff4f6ef, 16));
+        box.setPadding(dp(11), dp(8), dp(11), dp(9));
+        add(box, text("CPU 内核  ·  浮点专项", 12, INK, true), -1, -2, 0);
+        LinearLayout first = rowBox();
+        addM(first, text("浮点", 11.5f, MUTED, true), -2, -2, 0, 0, 5, 0, 0);
+        String[] precisions = {"FP32", "FP64"};
+        for (int i = 0; i < cpuPrecisionChips.length; i++) {
+            final int index = i;
+            cpuPrecisionChips[i] = kernelChip(precisions[i], 58);
+            cpuPrecisionChips[i].setBackground(rounded(0xffe8efe9, 10));
+            cpuPrecisionChips[i].setOnClickListener(v -> selectCpuPrecision(index));
+            addM(first, cpuPrecisionChips[i], dp(58), dp(30), 0, 5, 0, 0, 0);
+        }
+        addM(first, text("线程", 11.5f, MUTED, true), -2, -2, 0, 10, 5, 0, 0);
+        String[] threadLabels = {"1 线程", "2 线程", "4 线程", "全核"};
+        int[] threadWidths = {58, 58, 58, 52};
+        for (int i = 0; i < cpuThreadChips.length; i++) {
+            final int index = i;
+            cpuThreadChips[i] = kernelChip(threadLabels[i], threadWidths[i]);
+            cpuThreadChips[i].setBackground(rounded(0xffe8efe9, 10));
+            cpuThreadChips[i].setOnClickListener(v -> selectCpuThread(index));
+            addM(first, cpuThreadChips[i], dp(threadWidths[i]), dp(30), 0, 5, 0, 0, 0);
+        }
+        add(box, first, -1, -2, 0);
+        LinearLayout second = rowBox();
+        addM(second, text("运算", 11.5f, MUTED, true), -2, -2, 0, 0, 5, 0, 0);
+        String[] opLabels = {"MADD", "MUL", "ADD", "MADD+ADD"};
+        int[] weights = {68, 58, 58, 104};
+        for (int i = 0; i < cpuOpChips.length; i++) {
+            final int index = i;
+            cpuOpChips[i] = kernelChip(opLabels[i], weights[i]);
+            cpuOpChips[i].setBackground(rounded(0xffe8efe9, 10));
+            cpuOpChips[i].setOnClickListener(v -> selectCpuOp(index));
+            addM(second, cpuOpChips[i], dp(weights[i]), dp(30), 0, 5, 0, 0, 0);
+        }
+        add(box, second, -1, -2, 0);
+        cpuKernelSummary = text("", 11, SOFT, false);
+        addM(box, cpuKernelSummary, -1, -2, 0, 0, 7, 0, 0);
+        addM(card, box, -1, -2, 0, 0, 6, 0, 0);
+    }
+
+    private void selectCpuPrecision(int index) {
+        if (busy || !ready) return;
+        cpuDouble = index == 1;
+        prefs.edit().putBoolean("cpu_fp64", cpuDouble).apply();
+        updateCpuKernelChips();
+        resetStressDisplay();
+    }
+
+    private void selectCpuThread(int index) {
+        if (busy || !ready) return;
+        int[] values = {1, 2, 4, 0};
+        cpuThreadRequested = values[index];
+        prefs.edit().putInt("cpu_threads", cpuThreadRequested).apply();
+        updateCpuKernelChips();
+        resetStressDisplay();
+    }
+
+    private void selectCpuOp(int index) {
+        if (busy || !ready) return;
+        cpuOp = CpuBurner.OPS[index];
+        prefs.edit().putString("cpu_op", cpuOp).apply();
+        updateCpuKernelChips();
+        resetStressDisplay();
+    }
+
+    private CpuBurner.Mode cpuKernelMode() {
+        return new CpuBurner.Mode(cpuOp, cpuDouble, cpuThreadRequested);
+    }
+
+    private void updateCpuKernelChips() {
+        for (int i = 0; i < cpuPrecisionChips.length; i++) {
+            if (cpuPrecisionChips[i] == null) continue;
+            boolean on = (i == 1) == cpuDouble;
+            Motion.tint(cpuPrecisionChips[i], on ? DARK : 0xffe8efe9, on ? WHITE : INK);
+            cpuPrecisionChips[i].setAlpha(busy ? 0.55f : 1f);
+        }
+        int[] threadValues = {1, 2, 4, 0};
+        for (int i = 0; i < cpuThreadChips.length; i++) {
+            if (cpuThreadChips[i] == null) continue;
+            boolean on = threadValues[i] == cpuThreadRequested;
+            Motion.tint(cpuThreadChips[i], on ? DARK : 0xffe8efe9, on ? WHITE : INK);
+            cpuThreadChips[i].setAlpha(busy ? 0.55f : 1f);
+        }
+        for (int i = 0; i < cpuOpChips.length; i++) {
+            if (cpuOpChips[i] == null) continue;
+            boolean on = CpuBurner.OPS[i].equals(cpuOp);
+            Motion.tint(cpuOpChips[i], on ? 0xff0d6a5d : 0xffe8efe9, on ? WHITE : INK);
+            cpuOpChips[i].setAlpha(busy ? 0.55f : 1f);
+        }
+        if (cpuKernelSummary != null) {
+            CpuBurner.Mode mode = cpuKernelMode();
+            cpuKernelSummary.setText("当前 CPU 内核  ·  " + mode.label()
+                    + "  ·  4 路独立累加  ·  " + mode.opsPerBatch() + " FLOPs / 批");
+        }
+    }
+
     private void selectPrecision(int index) {
         if (busy) return;
         kernelHalf = index == 1;
         updateKernelChips();
         resetStressDisplay();
+    }
+
+    private void selectStressMode(int mode) {
+        if (busy || !ready) return;
+        stressMode = mode;
+        prefs.edit().putInt("stress_mode", stressMode).apply();
+        updateStressModeChips();
+        resetStressDisplay();
+        showIdleHero();
+        updateControls();
+    }
+
+    private void updateStressModeChips() {
+        if (gpuOnlyChip == null || cpuOnlyChip == null || dualBurnChip == null) return;
+        Motion.tint(gpuOnlyChip, stressMode == MODE_GPU ? DARK : 0xffe9efe8, stressMode == MODE_GPU ? WHITE : INK);
+        Motion.tint(cpuOnlyChip, stressMode == MODE_CPU ? DARK : 0xffe9efe8, stressMode == MODE_CPU ? WHITE : INK);
+        Motion.tint(dualBurnChip, stressMode == MODE_DUAL ? DARK : 0xffe9efe8, stressMode == MODE_DUAL ? WHITE : INK);
+        gpuOnlyChip.setAlpha(busy ? 0.55f : 1f);
+        cpuOnlyChip.setAlpha(busy ? 0.55f : 1f);
+        dualBurnChip.setAlpha(busy ? 0.55f : 1f);
+        if (stressModeNote != null) {
+            stressModeNote.setText(stressMode == MODE_GPU
+                    ? "GPU 专项：只运行所选 GPU 算力内核，不主动加载 CPU。"
+                    : stressMode == MODE_CPU
+                    ? "CPU 专项：按所选线程数运行浮点内核，不启动 GPU 烤机。"
+                    : "双烤：GPU 与 CPU 按各自配置同步满载；两路 GFLOPS 分开统计。");
+        }
+        boolean gpu = stressMode != MODE_CPU, cpu = stressMode != MODE_GPU;
+        // Runtime keeps only controls, live numbers and charts: the tuning panels fold
+        // away so GFLOPS stay on screen together with the hardware power curve.
+        boolean editing = !busy;
+        if (gpuChooserBox != null) gpuChooserBox.setVisibility(gpu && editing ? View.VISIBLE : View.GONE);
+        if (cpuChooserBox != null) cpuChooserBox.setVisibility(cpu && editing ? View.VISIBLE : View.GONE);
+        if (stressGpuStats != null) stressGpuStats.setVisibility(gpu ? View.VISIBLE : View.GONE);
+        if (stressCpuStats != null) stressCpuStats.setVisibility(cpu ? View.VISIBLE : View.GONE);
+        if (stressChart != null) stressChart.setVisibility(gpu ? View.VISIBLE : View.GONE);
+        if (stressCpuChart != null) stressCpuChart.setVisibility(cpu ? View.VISIBLE : View.GONE);
     }
 
     private void selectWidth(int index) {
@@ -946,7 +1168,7 @@ public class GpuLabActivity extends Activity {
         }
         if (kernelSummary != null) {
             GpuEngine.Mode mode = kernelMode();
-            kernelSummary.setText("当前专项  ·  " + mode.label() + "  ·  "
+            kernelSummary.setText("当前 GPU 内核  ·  " + mode.label() + "  ·  "
                     + String.format(Locale.US, "%.1f", mode.opsPerRound() / 1e9) + " G 运算 / 轮");
         }
     }
@@ -1140,7 +1362,7 @@ public class GpuLabActivity extends Activity {
 
     private void sampleGpuFrequency() {
         if (busy) {
-            Toast.makeText(this, "测试进行中，请等闪测或烤机结束后再采样 GPU 频率",
+            Toast.makeText(this, "测试进行中，请等烤机结束后再采样 GPU 频率",
                     Toast.LENGTH_SHORT).show();
             return;
         }
@@ -1228,7 +1450,8 @@ public class GpuLabActivity extends Activity {
     private void rebuildCurveSection() {
         if (curveContainer == null) return;
         curveContainer.removeAllViews();
-        for (int i = 0; i < CURVE_COUNT; i++) {
+        for (int order = 0; order < CURVE_ORDER.length; order++) {
+            int i = CURVE_ORDER[order];
             if ((curveMask & (1L << i)) == 0) continue;
             addM(curveContainer, curveBlocks[i], -1, -2, 0, 0,
                     curveContainer.getChildCount() == 0 ? 0 : 10, 0, 0);
@@ -1292,20 +1515,23 @@ public class GpuLabActivity extends Activity {
         for (int i = 0; i < HW_METRIC_COUNT; i++) {
             if (hwValues[i] == null) continue;
             String value;
+            int color = hwTextColor(i);
             switch (i) {
                 case 0:
                     value = temp(t.gpuTemp);
-                    hwValues[i].setTextColor(t.gpuTemp >= 85f ? 0xffff9a7a : hwTextColor(i));
+                    if (t.gpuTemp >= 85f) color = 0xffff9a7a;
                     break;
                 case 1:
                     value = temp(t.cpuTemp);
-                    hwValues[i].setTextColor(t.cpuTemp >= 85f ? 0xffff9a7a : hwTextColor(i));
+                    if (t.cpuTemp >= 85f) color = 0xffff9a7a;
                     break;
                 case 2:
                     value = percent(t.gpuLoad);
+                    color = SignalColors.loadOnDark(t.gpuLoad);
                     break;
                 case 3:
                     value = percent(t.cpuLoad);
+                    color = SignalColors.loadOnDark(t.cpuLoad);
                     break;
                 case 4:
                     value = t.cpuMaxMhz >= 0
@@ -1327,6 +1553,7 @@ public class GpuLabActivity extends Activity {
                     break;
                 case 9:
                     value = temp(t.batteryTemp);
+                    color = SignalColors.batteryTemperatureOnDark(t.batteryTemp);
                     break;
                 case 10:
                     value = t.batteryVoltage > 0
@@ -1350,6 +1577,7 @@ public class GpuLabActivity extends Activity {
                     value = "—";
             }
             hwValues[i].setText(value);
+            hwValues[i].setTextColor(color);
         }
     }
 
@@ -1390,15 +1618,15 @@ public class GpuLabActivity extends Activity {
         heroNumber.setText("待测");
         heroNumber.setTextSize(48);
         heroUnit.setText("GFLOPS");
-        heroLabel.setText("FP32 单精度实测峰值");
-        heroSub.setText("5 项实测 · 约 15 秒 · 独立 3D 渲染");
+        heroLabel.setText(stressMode == MODE_DUAL ? "CPU + GPU 双烤 · 等待设置"
+                : stressMode == MODE_CPU ? "CPU 浮点专项 · 等待设置" : "GPU 算力专项 · 等待设置");
+        heroSub.setText("CPU、GPU 各自可调内核与时长 · 潮汐环站 3D 压力独立保留");
         dial.setAccent(ORANGE);
-        dial.setState(0, "待命", "5 项基准");
+        dial.setState(0, "待命", stressMode == MODE_DUAL ? "双烤" : stressMode == MODE_CPU ? "CPU 浮点" : "GPU 算力");
     }
 
     private void updateControls() {
         if (mainButton == null) return;
-        boolean quick = busy && !stressRunning;
         boolean stress = busy && stressRunning;
         if (!ready) {
             mainButton.setText("正在载入 GPU…");
@@ -1407,30 +1635,25 @@ public class GpuLabActivity extends Activity {
             stressStart.setText("正在载入…");
             stressStart.setAlpha(0.55f);
             stressStart.setEnabled(false);
-        } else if (quick) {
-            mainButton.setText("■  停止闪测");
-            Motion.tint(mainButton,0xfff2b58e,0xff123c34);
-            mainButton.setAlpha(1f);
-            mainButton.setEnabled(true);
-            stressStart.setText("闪测中");
-            Motion.tint(stressStart,0xffa6c2b5,0xffedf6ef);
-            stressStart.setAlpha(0.7f);
-            stressStart.setEnabled(false);
         } else if (stress) {
-            mainButton.setText("■  停止烤机");
+            String stop = runMode == MODE_DUAL ? "停止双烤"
+                    : runMode == MODE_CPU ? "停止 CPU 烤机" : "停止 GPU 烤机";
+            mainButton.setText("■  " + stop);
             Motion.tint(mainButton,0xfff2b58e,0xff123c34);
             mainButton.setAlpha(1f);
             mainButton.setEnabled(true);
-            stressStart.setText("■ 停止烤机");
+            stressStart.setText("■ " + stop);
             Motion.tint(stressStart,CORAL,0xfffffff5);
             stressStart.setAlpha(1f);
             stressStart.setEnabled(true);
         } else {
-            mainButton.setText("▶  开始闪测");
+            String start = stressMode == MODE_DUAL ? "开始双烤"
+                    : stressMode == MODE_CPU ? "开始 CPU 专项" : "开始 GPU 专项";
+            mainButton.setText("▶  " + start);
             Motion.tint(mainButton,ORANGE,0xff153b33);
             mainButton.setAlpha(1f);
             mainButton.setEnabled(true);
-            stressStart.setText("▶ 开始烤机");
+            stressStart.setText("▶ " + start);
             Motion.tint(stressStart,DARK,WHITE);
             stressStart.setAlpha(1f);
             stressStart.setEnabled(true);
@@ -1439,6 +1662,8 @@ public class GpuLabActivity extends Activity {
         if (customDurationChip != null) customDurationChip.setAlpha(busy ? 0.55f : 1f);
         if (unlimitedDurationChip != null) unlimitedDurationChip.setAlpha(busy ? 0.55f : 1f);
         updateKernelChips();
+        updateCpuKernelChips();
+        updateStressModeChips();
     }
 
     private void updateDurationChips() {
@@ -1511,18 +1736,33 @@ public class GpuLabActivity extends Activity {
 
     private void resetStressDisplay() {
         liveStress.clear();
+        liveCpuStress.clear();
         if (stressChart != null) stressChart.clear(stressDurationMs);
+        if (stressCpuChart != null) stressCpuChart.clear(stressDurationMs);
         if (stressCurrent != null) {
             stressCurrent.setText("—");
             stressAverage.setText("—");
             stressPeak.setText("—");
             stressMaxTemp.setText("—");
+            stressCpuCurrent.setText("—");
+            stressCpuAverage.setText("—");
+            stressCpuPeak.setText("—");
+            stressCpuMaxTemp.setText("—");
             stressProgress.setProgress(0);
-            stressStatusLine.setText(stressDurationS == 0
+            String kind = stressMode == MODE_DUAL ? "CPU + GPU 双烤"
+                    : stressMode == MODE_CPU ? "CPU 浮点专项" : "GPU 算力专项";
+            stressStatusLine.setText((stressDurationS == 0
                     ? "已选永续模式。持续运行直到手动停止；会持续升温，请保持通风。"
-                    : "已选 " + stressDurationS + " 秒。等待点火；持续烤机会升温，建议保持通风。");
+                    : "已选 " + stressDurationS + " 秒。等待点火；持续烤机会升温，建议保持通风。")
+                    + " 当前为 " + kind + "。");
             setPill(stressStatus, "未开始", 0xffe6eee8, SOFT);
         }
+    }
+
+    private void updateStressTempDisplay() {
+        if (stressMaxTemp == null) return;
+        stressMaxTemp.setText(liveStress.isEmpty() ? "—" : temp(runMaxGpu));
+        stressCpuMaxTemp.setText(liveCpuStress.isEmpty() ? "—" : temp(runMaxCpu));
     }
 
     private void resetRunExtremes() {
@@ -1700,9 +1940,10 @@ public class GpuLabActivity extends Activity {
     private void onEngineRunFailed(int token, Throwable t) {
         if (destroyed || token != runToken) return;
         boolean quick = !stressRunning;
+        cancel.set(true);
         busy = false;
         stressRunning = false;
-        cancel.set(false);
+        ui.removeCallbacks(stressUpdater);
         if (quick) renderQuickScores();
         fail("测试未完成", t);
     }
@@ -1718,62 +1959,124 @@ public class GpuLabActivity extends Activity {
 
     private void startStress() {
         if (busy || !ready) return;
-        if (gpuFreqSampling) {
+        final int wantedMode = stressMode;
+        final boolean gpuWanted = wantedMode != MODE_CPU, cpuWanted = wantedMode != MODE_GPU;
+        if (gpuWanted && gpuFreqSampling) {
             Toast.makeText(this, "正在采样 GPU 频率，请稍候再开始", Toast.LENGTH_SHORT).show();
             return;
         }
+        final GpuEngine.Mode gpuMode = kernelMode();
+        final CpuBurner.Mode cpuMode = cpuKernelMode();
         busy = true;
         stressRunning = true;
+        runMode = wantedMode;
+        runCpuThreads = cpuWanted ? cpuMode.effectiveThreads() : 0;
         cancel.set(false);
         final int token = ++runToken;
-        final GpuEngine.Mode mode = kernelMode();
         liveStress.clear();
+        liveCpuStress.clear();
+        runGpuResult = null;
+        runCpuResult = null;
+        gpuResultReady = !gpuWanted;
+        cpuResultReady = !cpuWanted;
         stressDurationMs = stressDurationS * 1000L;
         stressStartedAt = SystemClock.elapsedRealtime();
         resetRunExtremes();
         resetStressDisplay();
-        setPill(stressStatus, "烤机中", 0xffffe2d2, 0xffa33f1c);
-        stressStatusLine.setText("预热中，马上开始记录第一组样本…");
+        setPill(stressStatus, runMode == MODE_DUAL ? "双烤中"
+                : runMode == MODE_CPU ? "CPU 烤机中" : "GPU 烤机中", 0xffffe2d2, 0xffa33f1c);
+        stressStatusLine.setText(runMode == MODE_DUAL
+                ? "双烤预热中：GPU 内核与 CPU " + runCpuThreads + " 线程浮点同步加载…"
+                : runMode == MODE_CPU ? "CPU " + runCpuThreads + " 线程 " + cpuMode.precisionLabel() + " 浮点预热中…"
+                : "预热中，马上开始记录第一组 GPU 样本…");
         heroNumber.setText("…");
         heroNumber.setTextSize(65);
         heroUnit.setText("GFLOPS");
-        heroLabel.setText("稳定烤机 · 实时算力");
-        heroSub.setText(mode.label() + " · "
-                + (stressDurationS == 0 ? "永续" : stressDurationS + " 秒") + " · 随时可停");
+        heroLabel.setText(runMode == MODE_DUAL ? "CPU + GPU 双烤 · GPU 实时算力"
+                : runMode == MODE_CPU ? "CPU 浮点专项 · 实时算力" : "GPU 算力专项 · 实时算力");
+        String timing = stressDurationS == 0 ? "永续 · 随时可停" : stressDurationS + " 秒 · 随时可停";
+        heroSub.setText(runMode == MODE_DUAL ? "GPU " + gpuMode.label() + " · CPU " + cpuMode.label()
+                : runMode == MODE_CPU ? cpuMode.label() + " · " + timing
+                : gpuMode.label() + " · " + timing);
         dial.setAccent(CORAL);
-        dial.setState(0, "预热", "准备点火");
-        stressCurrent.setText("…");
-        stressAverage.setText("—");
-        stressPeak.setText("—");
+        dial.setState(0, "预热", runMode == MODE_DUAL ? "双烤" : runMode == MODE_CPU ? "CPU 浮点" : "GPU 算力");
+        if (gpuWanted) stressCurrent.setText("…");
+        if (cpuWanted) stressCpuCurrent.setText("…");
         stressMaxTemp.setText("—");
+        stressCpuMaxTemp.setText("—");
         stressChart.clear(stressDurationMs);
+        stressCpuChart.clear(stressDurationMs);
         stressProgress.setProgress(0);
         updateControls();
         ui.removeCallbacks(stressUpdater);
         ui.post(stressUpdater);
-        engineExec.execute(() -> {
-            try {
-                GpuEngine.StressResult result = engine.runStress(mode, stressDurationMs,
-                        new GpuEngine.Callback() {
-                            @Override
-                            public void onStage(int stage) {
-                            }
+        if (gpuWanted) {
+            engineExec.execute(() -> {
+                try {
+                    GpuEngine.StressResult result = engine.runStress(gpuMode, stressDurationMs,
+                            new GpuEngine.Callback() {
+                                @Override
+                                public void onStage(int stage) {
+                                }
 
-                            @Override
-                            public void onLiveResult(int stage, double value) {
-                            }
+                                @Override
+                                public void onLiveResult(int stage, double value) {
+                                }
 
-                            @Override
-                            public void onStressSample(long elapsedMs, double gflops) {
-                                ui.post(() -> onStressLive(token, elapsedMs, gflops));
-                            }
-                        }, cancel);
-                ui.post(() -> onStressDone(token, result));
-            } catch (Throwable t) {
-                Log.e(TAG, "Stress benchmark failed", t);
-                ui.post(() -> onEngineRunFailed(token, t));
+                                @Override
+                                public void onStressSample(long elapsedMs, double gflops) {
+                                    ui.post(() -> onStressLive(token, elapsedMs, gflops));
+                                }
+                            }, cancel);
+                    ui.post(() -> onStressGpuDone(token, result));
+                } catch (Throwable t) {
+                    Log.e(TAG, "GPU stress failed", t);
+                    ui.post(() -> onEngineRunFailed(token, t));
+                }
+            });
+        }
+        if (cpuWanted) {
+            cpuExec.execute(() -> {
+                try {
+                    GpuEngine.StressResult result = CpuBurner.run(cpuMode, stressDurationMs,
+                            (elapsedMs, gflops) -> ui.post(() -> onCpuStressLive(token, elapsedMs, gflops)),
+                            cancel);
+                    ui.post(() -> onStressCpuDone(token, result));
+                } catch (Throwable t) {
+                    Log.e(TAG, "CPU stress failed", t);
+                    ui.post(() -> onEngineRunFailed(token, t));
+                }
+            });
+        }
+    }
+
+    private static boolean gpuActive(int mode) { return mode != MODE_CPU; }
+    private static boolean cpuActive(int mode) { return mode != MODE_GPU; }
+
+    private String stressLiveStatus() {
+        if (liveStress.isEmpty() && liveCpuStress.isEmpty()) {
+            return runMode == MODE_DUAL
+                    ? "双烤预热中：GPU 内核与 CPU " + runCpuThreads + " 线程浮点同步加载…"
+                    : runMode == MODE_CPU ? "CPU " + runCpuThreads + " 线程浮点预热中…"
+                    : "预热中，马上开始记录第一组 GPU 样本…";
+        }
+        StringBuilder s = new StringBuilder(runMode == MODE_DUAL ? "双烤中 · " : "");
+        if (gpuActive(runMode)) {
+            if (liveStress.isEmpty()) s.append("GPU 预热中");
+            else {
+                s.append("GPU ").append(fmt0(liveStress.get(liveStress.size() - 1).gflops))
+                        .append(" GFLOPS（").append(liveStress.size()).append(" 点）");
             }
-        });
+        }
+        if (cpuActive(runMode)) {
+            if (s.length() > 0 && !s.toString().endsWith("· ")) s.append(" · ");
+            if (liveCpuStress.isEmpty()) s.append("CPU 预热中");
+            else {
+                s.append("CPU ").append(fmt0(liveCpuStress.get(liveCpuStress.size() - 1).gflops))
+                        .append(" GFLOPS（").append(liveCpuStress.size()).append(" 点）");
+            }
+        }
+        return s.toString();
     }
 
     private final Runnable stressUpdater = new Runnable() {
@@ -1786,104 +2089,181 @@ public class GpuLabActivity extends Activity {
             dial.setState(pct, mmss(elapsed), stressDurationMs > 0
                     ? "剩 " + mmss(Math.max(0, stressDurationMs - elapsed))
                     : "永续 · 随时可停");
-            if (liveStress.isEmpty()) {
-                stressStatusLine.setText("预热中，马上开始记录第一组样本…");
-            } else if (busy) {
-                stressStatusLine.setText("已记录 " + liveStress.size() + " 个采样点 · 当前 "
-                        + fmt0(liveStress.get(liveStress.size() - 1).gflops) + " GFLOPS");
-            }
+            stressStatusLine.setText(stressLiveStatus());
             ui.postDelayed(this, 250);
         }
     };
 
     private void onStressLive(int token, long elapsedMs, double gflops) {
-        if (destroyed || token != runToken || !busy || !stressRunning) return;
+        if (destroyed || token != runToken || !busy || !stressRunning || !gpuActive(runMode)) return;
         liveStress.add(new GpuEngine.StressSample(elapsedMs, gflops));
         stressChart.setSamples(liveStress,
                 stressDurationMs > 0 ? stressDurationMs : Math.max(1000L, elapsedMs), elapsedMs);
         stressCurrent.setText(fmt0(gflops));
         heroNumber.setText(fmt0(gflops));
-        heroLabel.setText("稳定烤机 · 实时算力");
-        double sum = 0;
-        double peak = 0;
+        heroLabel.setText(runMode == MODE_DUAL ? "CPU + GPU 双烤 · GPU 实时算力" : "GPU 算力专项 · 实时算力");
+        double sum = 0, peak = 0;
         for (GpuEngine.StressSample sample : liveStress) {
             sum += sample.gflops;
             peak = Math.max(peak, sample.gflops);
         }
         stressAverage.setText(fmt0(sum / liveStress.size()));
         stressPeak.setText(fmt0(peak));
-        stressMaxTemp.setText(temp(runMaxGpu));
-        stressStatusLine.setText("已记录 " + liveStress.size() + " 个采样点 · 当前 "
-                + fmt0(gflops) + " GFLOPS");
+        updateStressTempDisplay();
+        stressStatusLine.setText(stressLiveStatus());
     }
 
-    private void onStressDone(int token, GpuEngine.StressResult result) {
-        if (destroyed || token != runToken) return;
+    private void onCpuStressLive(int token, long elapsedMs, double gflops) {
+        if (destroyed || token != runToken || !busy || !stressRunning || !cpuActive(runMode)) return;
+        liveCpuStress.add(new GpuEngine.StressSample(elapsedMs, gflops));
+        stressCpuChart.setSamples(liveCpuStress,
+                stressDurationMs > 0 ? stressDurationMs : Math.max(1000L, elapsedMs), elapsedMs);
+        stressCpuCurrent.setText(fmt0(gflops));
+        if (runMode == MODE_CPU) {
+            heroNumber.setText(fmt0(gflops));
+            heroLabel.setText("CPU 浮点专项 · 实时算力");
+        }
+        double sum = 0, peak = 0;
+        for (GpuEngine.StressSample sample : liveCpuStress) {
+            sum += sample.gflops;
+            peak = Math.max(peak, sample.gflops);
+        }
+        stressCpuAverage.setText(fmt0(sum / liveCpuStress.size()));
+        stressCpuPeak.setText(fmt0(peak));
+        updateStressTempDisplay();
+        stressStatusLine.setText(stressLiveStatus());
+    }
+
+    private void onStressGpuDone(int token, GpuEngine.StressResult result) {
+        if (destroyed || token != runToken || !busy || !stressRunning) return;
+        runGpuResult = result;
+        gpuResultReady = true;
+        finishStressIfReady();
+    }
+
+    private void onStressCpuDone(int token, GpuEngine.StressResult result) {
+        if (destroyed || token != runToken || !busy || !stressRunning) return;
+        runCpuResult = result;
+        cpuResultReady = true;
+        finishStressIfReady();
+    }
+
+    private void finishStressIfReady() {
+        if (destroyed || !busy || !stressRunning) return;
+        if ((gpuActive(runMode) && !gpuResultReady) || (cpuActive(runMode) && !cpuResultReady)) return;
         busy = false;
         stressRunning = false;
         cancel.set(false);
         ui.removeCallbacks(stressUpdater);
-        liveStress.clear();
-        liveStress.addAll(result.samples);
-        boolean endless = stressDurationMs == 0;
-        stressChart.setSamples(liveStress,
-                stressDurationMs > 0 ? stressDurationMs : Math.max(1000L, result.durationMs),
-                result.durationMs);
-        if (stressDurationMs > 0) {
-            stressProgress.setProgress(result.cancelled
-                    ? Math.min(1000, (int) (result.durationMs * 1000.0 / stressDurationMs))
-                    : 1000);
-        } else {
-            stressProgress.setProgress(0);
-        }
-        if (result.samples.isEmpty()) {
+        GpuEngine.StressResult gpu = gpuActive(runMode) ? runGpuResult : null;
+        GpuEngine.StressResult cpu = cpuActive(runMode) ? runCpuResult : null;
+        boolean gpuData = gpu != null && !gpu.samples.isEmpty();
+        boolean cpuData = cpu != null && !cpu.samples.isEmpty();
+        if (!gpuData && !cpuData) {
             setPill(stressStatus, "已停止", 0xfff4ead8, 0xff856226);
             stressStatusLine.setText("没有采集到有效样本，本次不留下成绩。");
             dial.setAccent(ORANGE);
-            dial.setState(0, "待命", "5 项基准");
+            dial.setState(0, "待命", runMode == MODE_DUAL ? "双烤" : runMode == MODE_CPU ? "CPU 浮点" : "GPU 算力");
             showIdleHero();
-        } else {
-            GpuEngine.StressSample last = result.samples.get(result.samples.size() - 1);
-            stressCurrent.setText(fmt0(last.gflops));
-            stressAverage.setText(fmt0(result.averageGflops));
-            stressPeak.setText(fmt0(result.peakGflops));
-            stressMaxTemp.setText(temp(runMaxGpu));
-            heroNumber.setText(fmt0(result.averageGflops));
-            heroNumber.setTextSize(65);
-            heroUnit.setText("GFLOPS");
-            heroLabel.setText(result.cancelled
-                    ? (endless ? "永续烤机已停止 · 平均算力" : "烤机已中止 · 平均算力")
-                    : "烤机平均算力 · 已完成");
-            heroSub.setText("峰值 " + fmt0(result.peakGflops) + " · 尾段保持 "
-                    + fmt1(result.retentionPct) + "% · 最高 GPU " + temp(runMaxGpu));
-            String stoppedLabel = endless && result.cancelled ? "已手动停止" : "已中止";
-            stressStatusLine.setText((result.cancelled ? stoppedLabel : "已完成")
-                    + " · " + result.modeLabel + " · " + result.samples.size()
-                    + " 个采样点 · 尾段保持 "
-                    + fmt1(result.retentionPct) + "% · 平均 " + fmt0(result.averageGflops) + " GFLOPS");
-            setPill(stressStatus, result.cancelled ? stoppedLabel : "已完成",
-                    result.cancelled ? 0xfff4ead8 : 0xffd9f1e5,
-                    result.cancelled ? 0xff856226 : 0xff0a665b);
-            dial.setAccent(result.cancelled ? ORANGE : GOLD);
-            dial.setState(result.cancelled
-                            ? (endless ? 0f : stressProgress.getProgress() / 10f) : 100f,
-                    result.cancelled ? "已停" : "完成", "稳定烤机");
-            Record rec = new Record();
-            rec.type = "stress";
-            rec.time = System.currentTimeMillis();
-            rec.durationS = (int) Math.round(result.durationMs / 1000.0);
-            rec.cancelled = result.cancelled;
-            rec.unlimited = endless;
-            rec.average = result.averageGflops;
-            rec.peak = result.peakGflops;
-            rec.retention = result.retentionPct;
-            rec.maxGpuTemp = runMaxGpu;
-            rec.maxCpuTemp = runMaxCpu;
-            rec.maxDischarge = runMaxDischarge;
-            rec.maxCharge = runMaxCharge;
-            rec.mode = result.modeLabel;
-            addRecord(rec);
+            updateControls();
+            return;
         }
+        liveStress.clear();
+        if (gpu != null) liveStress.addAll(gpu.samples);
+        liveCpuStress.clear();
+        if (cpu != null) liveCpuStress.addAll(cpu.samples);
+        long durationMs = Math.max(gpu == null ? 0 : gpu.durationMs, cpu == null ? 0 : cpu.durationMs);
+        boolean cancelled = (gpu != null && gpu.cancelled) || (cpu != null && cpu.cancelled);
+        boolean endless = stressDurationMs == 0;
+        if (gpu != null) stressChart.setSamples(liveStress,
+                stressDurationMs > 0 ? stressDurationMs : Math.max(1000L, gpu.durationMs), gpu.durationMs);
+        if (cpu != null) stressCpuChart.setSamples(liveCpuStress,
+                stressDurationMs > 0 ? stressDurationMs : Math.max(1000L, cpu.durationMs), cpu.durationMs);
+        if (stressDurationMs > 0) stressProgress.setProgress(cancelled
+                ? Math.min(1000, (int) (durationMs * 1000.0 / stressDurationMs)) : 1000);
+        else stressProgress.setProgress(0);
+        if (gpuData) {
+            stressCurrent.setText(fmt0(gpu.samples.get(gpu.samples.size() - 1).gflops));
+            stressAverage.setText(fmt0(gpu.averageGflops));
+            stressPeak.setText(fmt0(gpu.peakGflops));
+        }
+        if (cpuData) {
+            stressCpuCurrent.setText(fmt0(cpu.samples.get(cpu.samples.size() - 1).gflops));
+            stressCpuAverage.setText(fmt0(cpu.averageGflops));
+            stressCpuPeak.setText(fmt0(cpu.peakGflops));
+        }
+        updateStressTempDisplay();
+        GpuEngine.StressResult primary = runMode == MODE_CPU || !gpuData ? cpu : gpu;
+        String primaryName = runMode == MODE_CPU || !gpuData ? "CPU" : "GPU";
+        heroNumber.setText(fmt0(primary.averageGflops));
+        heroNumber.setTextSize(65);
+        heroUnit.setText("GFLOPS");
+        String kind = runMode == MODE_DUAL ? "CPU + GPU 双烤"
+                : runMode == MODE_CPU ? "CPU 浮点专项" : "GPU 算力专项";
+        heroLabel.setText(kind + (primaryName.equals("CPU") && runMode == MODE_DUAL ? " · CPU" : "")
+                + (cancelled ? (endless ? " · 已停止，平均算力" : " · 已中止，平均算力")
+                : " · 平均算力，已完成"));
+        if (runMode == MODE_DUAL && gpuData && cpuData) {
+            heroSub.setText("GPU 尾段 " + fmt1(gpu.retentionPct) + "% · CPU 尾段 " + fmt1(cpu.retentionPct)
+                    + "% · GPU " + shortTemp(runMaxGpu) + " · CPU " + shortTemp(runMaxCpu));
+        } else if (runMode == MODE_CPU) {
+            heroSub.setText("峰值 " + fmt0(cpu.peakGflops) + " · 尾段保持 " + fmt1(cpu.retentionPct)
+                    + "% · 最高 CPU " + temp(runMaxCpu) + " · " + runCpuThreads + " 线程");
+        } else {
+            heroSub.setText("峰值 " + fmt0(gpu.peakGflops) + " · 尾段保持 " + fmt1(gpu.retentionPct)
+                    + "% · 最高 GPU " + temp(runMaxGpu));
+        }
+        String stoppedLabel = endless && cancelled ? "已手动停止" : "已中止";
+        StringBuilder detail = new StringBuilder(cancelled ? stoppedLabel : "已完成");
+        if (runMode == MODE_DUAL) {
+            detail.append(" · 双烤 · GPU ");
+            if (gpuData) detail.append(gpu.modeLabel).append(" 平均 ").append(fmt0(gpu.averageGflops))
+                    .append(" / 尾段 ").append(fmt1(gpu.retentionPct)).append("%");
+            else detail.append("无有效样本");
+            detail.append(" · CPU ").append(runCpuThreads).append(" 线程 ");
+            if (cpuData) detail.append(cpu.modeLabel).append(" 平均 ").append(fmt0(cpu.averageGflops))
+                    .append(" / 尾段 ").append(fmt1(cpu.retentionPct)).append("%");
+            else detail.append("无有效样本");
+        } else if (runMode == MODE_CPU) {
+            detail.append(" · CPU ").append(runCpuThreads).append(" 线程 · ").append(cpu.modeLabel)
+                    .append(" · ").append(cpu.samples.size()).append(" 个采样点 · 平均 ")
+                    .append(fmt0(cpu.averageGflops)).append(" GFLOPS");
+        } else {
+            detail.append(" · ").append(gpu.modeLabel).append(" · ").append(gpu.samples.size())
+                    .append(" 个采样点 · 平均 ").append(fmt0(gpu.averageGflops)).append(" GFLOPS");
+        }
+        stressStatusLine.setText(detail.toString());
+        setPill(stressStatus, cancelled ? stoppedLabel : "已完成",
+                cancelled ? 0xfff4ead8 : 0xffd9f1e5, cancelled ? 0xff856226 : 0xff0a665b);
+        dial.setAccent(cancelled ? ORANGE : GOLD);
+        dial.setState(cancelled ? (endless ? 0f : stressProgress.getProgress() / 10f) : 100f,
+                cancelled ? "已停" : "完成", runMode == MODE_DUAL ? "双烤" : runMode == MODE_CPU ? "CPU 浮点" : "GPU 算力");
+        Record rec = new Record();
+        rec.type = "stress";
+        rec.time = System.currentTimeMillis();
+        rec.durationS = (int) Math.round(durationMs / 1000.0);
+        rec.cancelled = cancelled;
+        rec.unlimited = endless;
+        if (gpuData) {
+            rec.average = gpu.averageGflops;
+            rec.peak = gpu.peakGflops;
+            rec.retention = gpu.retentionPct;
+            rec.mode = gpu.modeLabel;
+        }
+        rec.maxGpuTemp = runMaxGpu;
+        rec.maxCpuTemp = runMaxCpu;
+        rec.maxDischarge = runMaxDischarge;
+        rec.maxCharge = runMaxCharge;
+        rec.gpuBurn = gpuActive(runMode);
+        rec.cpuBurn = cpuActive(runMode);
+        rec.cpuThreads = runCpuThreads;
+        if (cpuData) {
+            rec.cpuAverage = cpu.averageGflops;
+            rec.cpuPeak = cpu.peakGflops;
+            rec.cpuRetention = cpu.retentionPct;
+            rec.cpuMode = cpu.modeLabel;
+        }
+        addRecord(rec);
         updateControls();
     }
 
@@ -2057,9 +2437,18 @@ public class GpuLabActivity extends Activity {
                     && t.dischargeW > BatteryGauge.POWER_EPSILON_W) {
                 state = plug + " · 电池净放电";
             } else state = plug + " · 电池近零流";
-            battDetailVal.setText(String.format(Locale.US,
+            String detail=String.format(Locale.US,
                     "电池 %.0f%%  ·  %.2f V  ·  %.1f°C  ·  %s",
-                    t.batteryPct, t.batteryVoltage, t.batteryTemp, state));
+                    t.batteryPct, t.batteryVoltage, t.batteryTemp, state);
+            android.text.SpannableStringBuilder styled=new android.text.SpannableStringBuilder(detail);
+            if(t.batteryTemp>=0f){
+                String marker=String.format(Locale.US,"%.1f°C",t.batteryTemp);
+                int start=detail.indexOf(marker);
+                if(start>=0)styled.setSpan(new android.text.style.ForegroundColorSpan(
+                        SignalColors.batteryTemperatureOnDark(t.batteryTemp)),start,start+marker.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            battDetailVal.setText(styled);
         } else {
             battDetailVal.setText("电池信息等待中…");
         }
@@ -2164,64 +2553,57 @@ public class GpuLabActivity extends Activity {
     private void renderHistory() {
         if (historyList == null) return;
         historyList.removeAllViews();
-        if (records.isEmpty()) {
-            TextView empty = text("还没有档案。完成一次闪测，结果会留在这里。", 12, MUTED, false);
+        boolean hasStress = false;
+        for (Record candidate : records) if ("stress".equals(candidate.type)) hasStress = true;
+        if (!hasStress) {
+            TextView empty = text("还没有烤机档案。完成一次 CPU、GPU 专项或双烤，结果会留在这里。", 12, MUTED, false);
             empty.setLineSpacing(dp(2), 1.15f);
             addM(historyList, empty, -1, -2, 0, 0, 3, 0, 2);
             clearHistory.setVisibility(View.GONE);
             return;
         }
         clearHistory.setVisibility(View.VISIBLE);
-        int shown = Math.min(4, records.size());
-        for (int i = 0; i < shown; i++) {
+        int shown = 0;
+        for (int i = 0; i < records.size() && shown < 4; i++) {
             Record r = records.get(i);
-            if (i > 0) {
+            if (!"stress".equals(r.type)) continue;
+            if (shown > 0) {
                 View divider = new View(this);
                 divider.setBackgroundColor(LINE);
                 addM(historyList, divider, -1, dp(1), 0, 0, 8, 0, 8);
             }
+            shown++;
             LinearLayout block = colBox();
             block.setGravity(Gravity.CENTER_VERTICAL);
             String when = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
                     .format(new Date(r.time));
-            TextView title;
-            if ("stress".equals(r.type)) {
-                title = text("烤机 " + r.durationS + " 秒  ·  " + when
-                        + (r.unlimited ? "  ·  永续" : "")
-                        + (r.cancelled ? (r.unlimited ? " · 已手动停止" : "  ·  已中止") : ""),
-                        13, INK, true);
-                add(block, title, -1, -2, 0);
+            String kind = r.cpuBurn && r.gpuBurn ? "双烤" : r.cpuBurn ? "CPU 烤机" : "GPU 烤机";
+            TextView title = text(kind + " " + r.durationS + " 秒  ·  " + when
+                    + (r.unlimited ? "  ·  永续" : "")
+                    + (r.cancelled ? (r.unlimited ? " · 已手动停止" : "  ·  已中止") : ""),
+                    13, INK, true);
+            add(block, title, -1, -2, 0);
+            if (r.gpuBurn && r.average >= 0) {
                 String mode = r.mode == null || r.mode.isEmpty()
                         ? GpuEngine.DEFAULT_MODE.label() : r.mode;
-                TextView line1 = text(mode + "  ·  平均 " + fmt0(r.average), 12, SOFT, false);
-                addM(block, line1, -1, -2, 0, 0, 5, 0, 0);
-                TextView line2 = text("峰值 " + fmt0(r.peak) + " GFLOPS  ·  尾段保持 "
-                        + fmt1(r.retention) + "%  ·  GPU " + temp(r.maxGpuTemp), 11.5f, MUTED, false);
-                addM(block, line2, -1, -2, 0, 0, 4, 0, 0);
-                String power = powerSummary(r);
-                if (!power.isEmpty()) {
-                    addM(block, text(power, 11.5f, MUTED, false), -1, -2, 0, 0, 4, 0, 0);
-                }
-            } else {
-                double score = r.score > 0 ? r.score
-                        : scoreOf(r.fp32, r.half, r.matrix, r.integer, r.bandwidth);
-                title = text("闪测" + (score > 0 ? "  " + fmt0(score) + " 分" : "")
-                        + "  ·  " + when, 13, INK, true);
-                add(block, title, -1, -2, 0);
-                TextView line1 = text("FP32 " + fmt0(r.fp32) + "  ·  mediump "
-                        + fmt0(r.half) + " GFLOPS", 12, SOFT, false);
-                addM(block, line1, -1, -2, 0, 0, 5, 0, 0);
-                if (r.matrix >= 0 || r.integer >= 0) {
-                    TextView extra = text("矩阵 " + fmt0(r.matrix) + " GFLOPS  ·  INT32 "
-                            + fmt0(r.integer) + " GOPS",
-                            11.5f, MUTED, false);
-                    addM(block, extra, -1, -2, 0, 0, 4, 0, 0);
-                }
-                String power = powerSummary(r);
-                TextView line2 = text("带宽 " + fmt1(r.bandwidth) + " GB/s  ·  最高 GPU "
-                        + temp(r.maxGpuTemp) + (power.isEmpty() ? "" : "  ·  " + power),
-                        11.5f, MUTED, false);
-                addM(block, line2, -1, -2, 0, 0, 4, 0, 0);
+                addM(block, text("GPU  " + mode + "  ·  平均 " + fmt0(r.average) + " GFLOPS",
+                        12, SOFT, false), -1, -2, 0, 0, 5, 0, 0);
+                addM(block, text("峰值 " + fmt0(r.peak) + " GFLOPS  ·  尾段保持 "
+                        + fmt1(r.retention) + "%  ·  最高 GPU " + temp(r.maxGpuTemp),
+                        11.5f, MUTED, false), -1, -2, 0, 0, 3, 0, 0);
+            }
+            if (r.cpuBurn && r.cpuAverage >= 0) {
+                String cpuMode = r.cpuMode == null || r.cpuMode.isEmpty()
+                        ? CpuBurner.OPS[0] : r.cpuMode;
+                addM(block, text("CPU  " + cpuMode + "  ·  平均 " + fmt0(r.cpuAverage) + " GFLOPS",
+                        12, SOFT, false), -1, -2, 0, 0, 5, 0, 0);
+                addM(block, text("峰值 " + fmt0(r.cpuPeak) + " GFLOPS  ·  尾段保持 "
+                        + fmt1(r.cpuRetention) + "%  ·  最高 CPU " + temp(r.maxCpuTemp),
+                        11.5f, MUTED, false), -1, -2, 0, 0, 3, 0, 0);
+            }
+            String power = powerSummary(r);
+            if (!power.isEmpty()) {
+                addM(block, text(power, 11.5f, MUTED, false), -1, -2, 0, 0, 4, 0, 0);
             }
             add(historyList, block, -1, -2, 0);
         }
@@ -2276,6 +2658,11 @@ public class GpuLabActivity extends Activity {
     private static String temp(double value) {
         return value >= 0 && Double.isFinite(value)
                 ? String.format(Locale.US, "%.1f°C", value) : "—";
+    }
+
+    private static String shortTemp(double value) {
+        return value >= 0 && Double.isFinite(value)
+                ? String.format(Locale.US, "%.1f°", value) : "—";
     }
 
     private static String percent(float value) {

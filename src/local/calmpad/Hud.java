@@ -85,7 +85,12 @@ public class Hud extends View{
    p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(str,x,baseline,p);
   }
    final int dim=0xffe3e4e1,white=0xffffffff,mint=0xff05d98d,lime=0xff87cb00,warm=0xffffa078;
- boolean hot(int id){return id>=6&&id<=8&&alarms[id-6];}
+  boolean hot(int id){return id>=6&&id<=8&&alarms[id-6];}
+  int valueColor(int id,float value,int normal){
+   if(id==1||id==2)return SignalColors.loadOnDark(value);
+   if(id==8)return SignalColors.batteryTemperatureOnDark(value);
+   return hot(id)?warm:normal;
+  }
  String alarmLabel(){
   int pick=-1;float worst=0;int total=0;
   for(int k=0;k<3;k++)if(alarms[k]){
@@ -108,9 +113,9 @@ public class Hud extends View{
   if(mini){
     p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(a,38,38,38));c.drawRoundRect(0,0,w,h,6,6,p);
     float f=cpuFreq(sample.v);
-    ring(c,0,"CPU",Float.isFinite(f)?Math.round(f)+"MHz":"—",sample.v[1],hot(6)?warm:mint);
-    ring(c,1,"GPU","—",sample.v[2],hot(7)?warm:mint);
-    ring(c,2,Sample.value(10,sample.v[10])+(sample.v[13]>0?"+":""),Sample.value(8,sample.v[8]),sample.v[10],hot(8)?warm:lime);
+    ring(c,0,"CPU",Float.isFinite(f)?Math.round(f)+"MHz":"—",sample.v[1],SignalColors.loadOnDark(sample.v[1]));
+    ring(c,1,"GPU","—",sample.v[2],SignalColors.loadOnDark(sample.v[2]));
+    ring(c,2,Sample.value(10,sample.v[10])+(sample.v[13]>0?"+":""),Sample.value(8,sample.v[8]),sample.v[10],SignalColors.batteryTemperatureOnDark(sample.v[8]));
    if(rec){p.setColor(0xffff553e);c.drawCircle(w-8,8,3.4f,p);}
     c.restore();return;
   }
@@ -121,14 +126,14 @@ public class Hud extends View{
    String title=rec?String.format(Locale.US,"REC   %02d:%02d",sec/60,sec%60):"帧迹    /    "+(prefs.getInt("interval",0)==0?"默认":prefs.getInt("interval",0)+" ms");
    if(!alarm.isEmpty())title=alarm;
     drawText(c,title,14,20,12,accent,false);
-   drawText(c,Sample.value(hero,sample.v[hero]),13,53,20,accent,false);drawText(c,Sample.titles[hero],14,75,10,dim,false);
+    drawText(c,Sample.value(hero,sample.v[hero]),13,53,20,valueColor(hero,sample.v[hero],accent),false);drawText(c,Sample.titles[hero],14,75,10,dim,false);
    float max=1;for(int i=0;i<count;i++)if(Float.isFinite(hist[i]))max=Math.max(max,Math.abs(hist[i]));
    p.setStrokeWidth(1);p.setColor(0xffb1b3af);for(int k=0;k<3;k++)c.drawLine(135,43+17*k,256,43+17*k,p);
    p.setStrokeWidth(1.7f);p.setColor(mint);
    for(int j=1;j<count;j++)if(Float.isFinite(hist[j])&&Float.isFinite(hist[j-1])){float x=255-(count-j-1)*2.5f;c.drawLine(x-2.5f,76-Math.abs(hist[j-1])/max*32,x,76-Math.abs(hist[j])/max*32,p);}
    for(int j=1;j<n;j++){int id=fields[j];float x=9+128*((j-1)%2),y=88+33*((j-1)/2);
-    p.setColor(0x26ffffff);c.drawRoundRect(x,y,x+125,y+30,7,7,p);drawText(c,Sample.titles[id],x+6,y+15,id>=23&&id<=30?9:10,dim,false);
-    drawText(c,Sample.value(id,sample.v[id]),x+119,y+15,11,hot(id)?warm:white,true);}
+     p.setColor(0x26ffffff);c.drawRoundRect(x,y,x+125,y+30,7,7,p);drawText(c,Sample.titles[id],x+6,y+15,id>=23&&id<=30?9:10,dim,false);
+     drawText(c,Sample.value(id,sample.v[id]),x+119,y+15,11,valueColor(id,sample.v[id],white),true);}
    float y=89+(n/2)*33;
    if(proc){rank(c,y,"进程  /  CPU",sample.process);y+=85;}
    if(thread)rank(c,y,"前台线程  /  CPU",sample.thread);
