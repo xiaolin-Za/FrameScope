@@ -17,12 +17,14 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.Display;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -62,7 +64,7 @@ public class GpuLabActivity extends Activity {
                     + "03  FP32 矩阵向量｜mat4 × vec4 迭代，四组结果，贴近图形矩阵运算。\n"
                     + "04  INT32 整数｜uvec4 独立乘加，成绩单位 GOPS（十亿次整数运算/秒）。\n"
                     + "05  内存带宽｜64 MiB 双缓冲拷贝，读写合计 128 MiB / 轮，成绩单位 GB/s。\n"
-                    + "专项烤机｜可选 MADD / MUL / ADD / MADD+ADD、vec4 / vec3 / vec2 / 标量、FP32 / mediump，持续 30 / 60 / 180 秒，观察算力、温度和功耗曲线。\n"
+                    + "专项烤机｜可选 MADD / MUL / ADD / MADD+ADD、vec4 / vec3 / vec2 / 标量、FP32 / mediump，预设 30 / 60 / 180 秒、自定义 5–3600 秒或永续手动停止，观察算力、温度和功耗曲线。\n"
                     + "读分口径｜乘加计 2 FLOPs，乘或加计 1 FLOP；三轮取中位数并用 glFinish 同步的墙钟时间。成绩不是硬件理论峰值，温度、供电和后台负载都会影响结果；关闭悬浮窗可减少干扰。";
 
     private static final int BG = 0xfff3f0e7;
@@ -80,6 +82,8 @@ public class GpuLabActivity extends Activity {
     private static final int BLUE = 0xff4d84b5;
 
     private static final int[] DURATIONS = {30, 60, 180};
+    private static final int MIN_STRESS_SECONDS = 5;
+    private static final int MAX_STRESS_SECONDS = 3600;
     private static final String[] OPS = {"MADD", "MUL", "ADD", "MIX"};
     private static final int[] WIDTHS = {4, 3, 2, 1};
     private static final String[] QUICK_CAPTIONS =
@@ -179,6 +183,8 @@ public class GpuLabActivity extends Activity {
     private ProgressBar stressProgress;
     private IgniteTrend stressChart;
     private final TextView[] durationChips = new TextView[DURATIONS.length];
+    private TextView customDurationChip;
+    private TextView unlimitedDurationChip;
     private final TextView[] hwValues = new TextView[HW_METRIC_COUNT];
     private LinearLayout hwGrid;
     private LinearLayout curveContainer;
@@ -230,6 +236,7 @@ public class GpuLabActivity extends Activity {
         long time;
         int durationS;
         boolean cancelled;
+        boolean unlimited;
         double fp32 = -1;
         double half = -1;
         double matrix = -1;
@@ -250,6 +257,7 @@ public class GpuLabActivity extends Activity {
             o.put("time", time);
             o.put("durationS", durationS);
             o.put("cancelled", cancelled);
+            o.put("unlimited", unlimited);
             o.put("fp32", fp32);
             o.put("half", half);
             o.put("matrix", matrix);
@@ -272,6 +280,7 @@ public class GpuLabActivity extends Activity {
             r.time = o.optLong("time", 0);
             r.durationS = o.optInt("durationS", 0);
             r.cancelled = o.optBoolean("cancelled", false);
+            r.unlimited = o.optBoolean("unlimited", false);
             r.fp32 = o.optDouble("fp32", -1);
             r.half = o.optDouble("half", -1);
             r.matrix = o.optDouble("matrix", -1);
@@ -299,9 +308,16 @@ public class GpuLabActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        stressDurationS = prefs.getInt("stress_duration_s", 60);
+        if (stressDurationS != 0
+                && (stressDurationS < MIN_STRESS_SECONDS || stressDurationS > MAX_STRESS_SECONDS)) {
+            stressDurationS = 60;
+        }
+        stressDurationMs = stressDurationS * 1000L;
         loadHardwarePrefs();
         loadHistory();
         buildUi();
+        resetStressDisplay();
         renderHistory();
         showIdleHero();
         applyTelemetry(latest);
@@ -677,6 +693,19 @@ public class GpuLabActivity extends Activity {
             addM(controls, chip, dp(55), dp(32), 0, 6, 0, 0, 0);
             durationChips[i] = chip;
         }
+        customDurationChip = text("自定义", 12, INK, true);
+        customDurationChip.setGravity(Gravity.CENTER);
+        customDurationChip.setPadding(dp(4), 0, dp(4), 0);
+        customDurationChip.setOnClickListener(v -> showCustomDurationDialog());
+        addM(controls, customDurationChip, dp(68), dp(32), 0, 6, 0, 0, 0);
+        unlimitedDurationChip = text("永续", 12, INK, true);
+        unlimitedDurationChip.setGravity(Gravity.CENTER);
+        unlimitedDurationChip.setPadding(dp(4), 0, dp(4), 0);
+        unlimitedDurationChip.setOnClickListener(v -> {
+            if (busy || !ready) return;
+            setStressDuration(0);
+        });
+        addM(controls, unlimitedDurationChip, dp(55), dp(32), 0, 6, 0, 0, 0);
         add(controls, new View(this), 0, 1, 1);
         stressStart = text("▶ 开始烤机", 13, WHITE, true);
         stressStart.setGravity(Gravity.CENTER);
@@ -1299,23 +1328,80 @@ public class GpuLabActivity extends Activity {
             stressStart.setEnabled(true);
         }
         for (TextView chip : durationChips) chip.setAlpha(busy ? 0.55f : 1f);
+        if (customDurationChip != null) customDurationChip.setAlpha(busy ? 0.55f : 1f);
+        if (unlimitedDurationChip != null) unlimitedDurationChip.setAlpha(busy ? 0.55f : 1f);
         updateKernelChips();
     }
 
     private void updateDurationChips() {
+        boolean preset = false;
         for (int i = 0; i < DURATIONS.length; i++) {
             boolean selected = DURATIONS[i] == stressDurationS;
+            preset |= selected;
             durationChips[i].setTextColor(selected ? WHITE : INK);
             durationChips[i].setBackground(rounded(selected ? DARK : 0xffe9efe8, 12));
+        }
+        if (customDurationChip != null) {
+            boolean selected = stressDurationS > 0 && !preset;
+            customDurationChip.setText(selected ? stressDurationS + " 秒" : "自定义");
+            customDurationChip.setTextColor(selected ? WHITE : INK);
+            customDurationChip.setBackground(rounded(selected ? DARK : 0xffe9efe8, 12));
+        }
+        if (unlimitedDurationChip != null) {
+            boolean selected = stressDurationS == 0;
+            unlimitedDurationChip.setTextColor(selected ? WHITE : INK);
+            unlimitedDurationChip.setBackground(rounded(selected ? DARK : 0xffe9efe8, 12));
         }
     }
 
     private void selectDuration(int index) {
         if (busy || !ready) return;
-        stressDurationS = DURATIONS[index];
-        stressDurationMs = stressDurationS * 1000L;
+        setStressDuration(DURATIONS[index]);
+    }
+
+    private void setStressDuration(int seconds) {
+        stressDurationS = seconds;
+        stressDurationMs = stressDurationS <= 0 ? 0L : stressDurationS * 1000L;
+        prefs.edit().putInt("stress_duration_s", stressDurationS).apply();
         updateDurationChips();
         resetStressDisplay();
+    }
+
+    private void showCustomDurationDialog() {
+        if (busy || !ready) return;
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setHint("5–3600 秒");
+        input.setText(String.valueOf(stressDurationS));
+        input.setSelectAllOnFocus(true);
+        input.setPadding(dp(16), dp(8), dp(16), dp(8));
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("自定义烤机时长")
+                .setMessage("输入 5–3600 秒的整数。时间越长，温度和耗电越高；请保持通风，可随时停止。")
+                .setView(input)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确定", null)
+                .create();
+        dialog.setOnShowListener(z -> dialog.getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE));
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String raw = input.getText().toString().trim();
+            long seconds;
+            try {
+                seconds = Long.parseLong(raw);
+            } catch (Exception e) {
+                input.setError("请输入整数秒数");
+                return;
+            }
+            if (seconds < MIN_STRESS_SECONDS || seconds > MAX_STRESS_SECONDS) {
+                input.setError("请输入 5–3600 秒之间的整数");
+                return;
+            }
+            dialog.dismiss();
+            setStressDuration((int) seconds);
+        });
     }
 
     private void resetStressDisplay() {
@@ -1327,7 +1413,9 @@ public class GpuLabActivity extends Activity {
             stressPeak.setText("—");
             stressMaxTemp.setText("—");
             stressProgress.setProgress(0);
-            stressStatusLine.setText("已选 " + stressDurationS + " 秒。等待点火；持续烤机会升温，建议保持通风。");
+            stressStatusLine.setText(stressDurationS == 0
+                    ? "已选永续模式。持续运行直到手动停止；会持续升温，请保持通风。"
+                    : "已选 " + stressDurationS + " 秒。等待点火；持续烤机会升温，建议保持通风。");
             setPill(stressStatus, "未开始", 0xffe6eee8, SOFT);
         }
     }
@@ -1522,7 +1610,8 @@ public class GpuLabActivity extends Activity {
         heroNumber.setTextSize(65);
         heroUnit.setText("GFLOPS");
         heroLabel.setText("稳定烤机 · 实时算力");
-        heroSub.setText(mode.label() + " · " + stressDurationS + " 秒 · 随时可停");
+        heroSub.setText(mode.label() + " · "
+                + (stressDurationS == 0 ? "永续" : stressDurationS + " 秒") + " · 随时可停");
         dial.setAccent(CORAL);
         dial.setState(0, "预热", "准备点火");
         stressCurrent.setText("…");
@@ -1566,7 +1655,9 @@ public class GpuLabActivity extends Activity {
             long elapsed = SystemClock.elapsedRealtime() - stressStartedAt;
             float pct = stressDurationMs > 0 ? Math.min(100f, elapsed * 100f / stressDurationMs) : 0f;
             stressProgress.setProgress((int) Math.min(1000, pct * 10));
-            dial.setState(pct, mmss(elapsed), "剩 " + mmss(Math.max(0, stressDurationMs - elapsed)));
+            dial.setState(pct, mmss(elapsed), stressDurationMs > 0
+                    ? "剩 " + mmss(Math.max(0, stressDurationMs - elapsed))
+                    : "永续 · 随时可停");
             if (liveStress.isEmpty()) {
                 stressStatusLine.setText("预热中，马上开始记录第一组样本…");
             } else if (busy) {
@@ -1580,7 +1671,8 @@ public class GpuLabActivity extends Activity {
     private void onStressLive(int token, long elapsedMs, double gflops) {
         if (destroyed || token != runToken || !busy || !stressRunning) return;
         liveStress.add(new GpuEngine.StressSample(elapsedMs, gflops));
-        stressChart.setSamples(liveStress, stressDurationMs, elapsedMs);
+        stressChart.setSamples(liveStress,
+                stressDurationMs > 0 ? stressDurationMs : Math.max(1000L, elapsedMs), elapsedMs);
         stressCurrent.setText(fmt0(gflops));
         heroNumber.setText(fmt0(gflops));
         heroLabel.setText("稳定烤机 · 实时算力");
@@ -1605,10 +1697,17 @@ public class GpuLabActivity extends Activity {
         ui.removeCallbacks(stressUpdater);
         liveStress.clear();
         liveStress.addAll(result.samples);
-        stressChart.setSamples(liveStress, stressDurationMs, result.durationMs);
-        stressProgress.setProgress(result.cancelled
-                ? Math.min(1000, (int) (result.durationMs * 1000.0 / stressDurationMs))
-                : 1000);
+        boolean endless = stressDurationMs == 0;
+        stressChart.setSamples(liveStress,
+                stressDurationMs > 0 ? stressDurationMs : Math.max(1000L, result.durationMs),
+                result.durationMs);
+        if (stressDurationMs > 0) {
+            stressProgress.setProgress(result.cancelled
+                    ? Math.min(1000, (int) (result.durationMs * 1000.0 / stressDurationMs))
+                    : 1000);
+        } else {
+            stressProgress.setProgress(0);
+        }
         if (result.samples.isEmpty()) {
             setPill(stressStatus, "已停止", 0xfff4ead8, 0xff856226);
             stressStatusLine.setText("没有采集到有效样本，本次不留下成绩。");
@@ -1624,24 +1723,29 @@ public class GpuLabActivity extends Activity {
             heroNumber.setText(fmt0(result.averageGflops));
             heroNumber.setTextSize(65);
             heroUnit.setText("GFLOPS");
-            heroLabel.setText(result.cancelled ? "烤机已中止 · 平均算力" : "烤机平均算力 · 已完成");
+            heroLabel.setText(result.cancelled
+                    ? (endless ? "永续烤机已停止 · 平均算力" : "烤机已中止 · 平均算力")
+                    : "烤机平均算力 · 已完成");
             heroSub.setText("峰值 " + fmt0(result.peakGflops) + " · 尾段保持 "
                     + fmt1(result.retentionPct) + "% · 最高 GPU " + temp(runMaxGpu));
-            stressStatusLine.setText((result.cancelled ? "已中止" : "已完成")
+            String stoppedLabel = endless && result.cancelled ? "已手动停止" : "已中止";
+            stressStatusLine.setText((result.cancelled ? stoppedLabel : "已完成")
                     + " · " + result.modeLabel + " · " + result.samples.size()
                     + " 个采样点 · 尾段保持 "
                     + fmt1(result.retentionPct) + "% · 平均 " + fmt0(result.averageGflops) + " GFLOPS");
-            setPill(stressStatus, result.cancelled ? "已中止" : "已完成",
+            setPill(stressStatus, result.cancelled ? stoppedLabel : "已完成",
                     result.cancelled ? 0xfff4ead8 : 0xffd9f1e5,
                     result.cancelled ? 0xff856226 : 0xff0a665b);
             dial.setAccent(result.cancelled ? ORANGE : GOLD);
-            dial.setState(result.cancelled ? stressProgress.getProgress() / 10f : 100f,
+            dial.setState(result.cancelled
+                            ? (endless ? 0f : stressProgress.getProgress() / 10f) : 100f,
                     result.cancelled ? "已停" : "完成", "稳定烤机");
             Record rec = new Record();
             rec.type = "stress";
             rec.time = System.currentTimeMillis();
             rec.durationS = (int) Math.round(result.durationMs / 1000.0);
             rec.cancelled = result.cancelled;
+            rec.unlimited = endless;
             rec.average = result.averageGflops;
             rec.peak = result.peakGflops;
             rec.retention = result.retentionPct;
@@ -1934,7 +2038,9 @@ public class GpuLabActivity extends Activity {
             TextView title;
             if ("stress".equals(r.type)) {
                 title = text("烤机 " + r.durationS + " 秒  ·  " + when
-                        + (r.cancelled ? "  ·  已中止" : ""), 13, INK, true);
+                        + (r.unlimited ? "  ·  永续" : "")
+                        + (r.cancelled ? (r.unlimited ? " · 已手动停止" : "  ·  已中止") : ""),
+                        13, INK, true);
                 add(block, title, -1, -2, 0);
                 String mode = r.mode == null || r.mode.isEmpty()
                         ? GpuEngine.DEFAULT_MODE.label() : r.mode;

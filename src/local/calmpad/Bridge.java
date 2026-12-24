@@ -31,6 +31,30 @@ public final class Bridge extends IBridge.Stub {
   Matcher a=Pattern.compile("RUN_ANY_IN_BACKGROUND: (allow|ignore|default|deny)\\b").matcher(m);
   return a.find()?a.group(1):"unknown";
  }
+ static boolean userWhitelisted(String pkg)throws Exception{
+  for(String row:exec("cmd","deviceidle","whitelist").split("\n"))if(row.startsWith("user,"+pkg+","))return true;
+  return false;
+ }
+ static String keepAlive(String pkg)throws Exception{
+  String before=mode(pkg);
+  if(!before.matches("allow|default|ignore|deny"))return "无法读取后台策略";
+  boolean already=userWhitelisted(pkg);
+  if(!already)exec("cmd","deviceidle","whitelist","+"+pkg);
+  if(!before.matches("allow|default"))exec("cmd","appops","set","--user","0","--uid",pkg,OP,"allow");
+  if(!userWhitelisted(pkg))return "未加入电池优化白名单";
+  if(!mode(pkg).matches("allow|default"))return "后台运行策略未生效";
+  return "OK|"+before+"|"+(already?"1":"0");
+ }
+ static String dropKeepAlive(String pkg)throws Exception{
+  if(userWhitelisted(pkg))exec("cmd","deviceidle","whitelist","-"+pkg);
+  return userWhitelisted(pkg)?"白名单未移除":"OK";
+ }
+ static String restoreAppOp(String pkg,int action)throws Exception{
+  String target=action==24?"ignore":action==25?"default":action==26?"allow":"deny";
+  exec("cmd","appops","set","--user","0","--uid",pkg,OP,target);
+  String now=mode(pkg);
+  return now.equals(target)||(action==25&&now.matches("default|allow"))?"OK":"请核对系统策略";
+ }
  static String activeApp="",layer="",layerApp="";static long layerAt;
  static String frames(){
   activeApp="";
@@ -127,10 +151,13 @@ public final class Bridge extends IBridge.Stub {
    }
    if(action==13)return deviceSnapshot();if(action==12)return frames(); if(action==11)return Frequency.trace();if(action==9)return exec("ps","-A","-o","UID,PID,PPID,RSS,STAT,TIME+,NAME"); if(action==8)return sample(); if(action==10)return exec("dumpsys","thermalservice"); if(action==0)return exec("ps","-A","-o","UID,RSS")+"\n#\n"+exec("cmd","appops","query-op","--user","0",OP,"ignore");
    if(uid<10000||uid>19999||!pkg.matches("[a-zA-Z][a-zA-Z0-9_.]+")||pkg.equals("local.calmpad")||pkg.equals("moe.shizuku.privileged.api"))return "受保护";
-   String list=exec("pm","list","packages","-3","-U","--user","0","--uid",String.valueOf(uid));
-   if(!list.equals("package:"+pkg+" uid:"+uid))return "包名变化或共享 UID";
-   if(action==5)return mode(pkg);
-   if(action!=6&&action!=7){
+    String list=exec("pm","list","packages","-3","-U","--user","0","--uid",String.valueOf(uid));
+    if(!list.equals("package:"+pkg+" uid:"+uid))return "包名变化或共享 UID";
+    if(action==5)return mode(pkg);
+    if(action==22)return keepAlive(pkg);
+    if(action==23)return dropKeepAlive(pkg);
+    if(action>=24&&action<=27)return restoreAppOp(pkg,action);
+    if(action!=6&&action!=7){
     int state=Integer.parseInt(exec("cmd","activity","get-uid-state",String.valueOf(uid)).split(" ")[0]);
     if(state<10||((action==2||action==3)&&state<15))return "跳过前台或重要服务";
    }
@@ -155,8 +182,6 @@ public final class Bridge extends IBridge.Stub {
   }catch(Exception e){return "操作未确认，请刷新检查";}
  }
 }
-
-
 
 
 

@@ -21,8 +21,9 @@ public class Main extends Activity {
  Lab lab;boolean requestRecording;
  static final int DARK=0xff09685e,INK=0xff193b38,SOFT=0xff526760,MINT=0xffcce9dd,BG=0xfff0f2ed,WHITE=0xfffdfefb;
  static class Item {
-  String name,p; int uid,rss; boolean guard,blocked,locked; 
-  String key(){return "old/"+uid+"/"+p;}
+   String name,p; int uid,rss; boolean guard,blocked,locked,kept;
+   String key(){return "old/"+uid+"/"+p;}
+   String aliveKey(){return "alive/"+uid+"/"+p;}
  }
  ArrayList<Item> all=new ArrayList<>(), shown=new ArrayList<>();
  Set<String> chosen=new HashSet<>();
@@ -32,12 +33,12 @@ public class Main extends Activity {
  boolean busy,binding,retried;
  int tab;
  TextView status,mem,count,detail,selected;
- TextView[] tabs=new TextView[4];
+  TextView[] tabs=new TextView[5];
  EditText search;
  ListView list;
  BaseAdapter adapter;
  LinearLayout body,side,main;
- String[] actions={"","释放内存","强行停止","清理存储缓存","限制后台","恢复限制"};
+  String[] actions={"","释放内存","强行停止","清理存储缓存","限制后台","恢复限制","后台保活","取消保活"};
  int d(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
  GradientDrawable shape(int c,int r){GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(d(r));return g;}
  LinearLayout box(boolean vertical){LinearLayout l=new LinearLayout(this);l.setOrientation(vertical?1:0);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
@@ -79,7 +80,7 @@ public class Main extends Activity {
  }
  public void onCreate(Bundle b){
   super.onCreate(b);pref=getSharedPreferences("rules",0);
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(20);
+ args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(22);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -121,7 +122,7 @@ public class Main extends Activity {
   add(header,appClearButton,58,40,0,3);
   add(header,button("刷新",WHITE,INK,v->refresh()),58,40,0,3);
   add(main,header,-1,-2,0,1);
-  add(main,txt("轻点应用多选，长按打开系统详情；标记「保护」后不会参与批量操作。",13,SOFT,false),-1,-2,0,7);
+  add(main,txt("轻点应用多选，点行内「保活」指定后台保活；标记「保护」后不参与清理、强停等破坏性批量操作。",13,SOFT,false),-1,-2,0,7);
   appSortByName=pref.getBoolean("app_sort_name",false);
   search=new EditText(this);search.setHint("搜索应用名称或包名");search.setSingleLine();search.setTextSize(15);search.setTextColor(INK);search.setHintTextColor(SOFT);search.setBackground(shape(WHITE,12));search.setPadding(d(14),0,d(14),0);
   LinearLayout searchRow=box(false);
@@ -130,12 +131,12 @@ public class Main extends Activity {
   add(searchRow,appSortButton,98,44,0,3);
   add(main,searchRow,-1,-2,0,1);
   LinearLayout bar=box(false);
-  String[] names={"全部","运行中","已限制","保护名单"};
-  for(int j=0;j<4;j++){int k=j;add(bar,tabs[j]=button(names[j],BG,INK,v->{tab=k;chosen.clear();filter();}),0,39,1,2);}
+   String[] names={"全部","运行中","已限制","保护名单","保活名单"};
+   for(int j=0;j<5;j++){int k=j;add(bar,tabs[j]=button(names[j],BG,INK,v->{tab=k;chosen.clear();filter();}),0,39,1,2);}
   add(main,bar,-1,-2,0,0);
   list=new ListView(this);list.setDivider(null);list.setDividerHeight(d(6));list.setAdapter(adapter=new Rows());
   add(main,list,-1,0,1,4);pages=new FrameLayout(this);dashboard();tasksPage();scenes=new ScrollView(this);scenes.addView(sceneRoot=box(true));
-  board=new Board(this);pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);pages.addView(overview);lab=new Lab(this);pages.addView(lab.scroll);hub=new FeatureHub(this);pages.addView(hub);add(root,pages,-1,0,1,0);go(0);
+  board=new Board(this);pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);pages.addView(overview);lab=new Lab(this);pages.addView(lab.scroll);hub=new FeatureHub(this);pages.addView(hub);keepAlivePage();add(root,pages,-1,0,1,0);go(0);
   layout();setContentView(root);
   search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){chosen.clear();filter();}public void afterTextChanged(Editable e){}});
   Shizuku.addBinderReceivedListenerSticky(arrived);Shizuku.addRequestPermissionResultListener(permit);Shizuku.addBinderDeadListener(died);
@@ -149,7 +150,7 @@ public class Main extends Activity {
   add(body,scroll,wide?347:-1,wide?-1:Math.min(265,getResources().getConfiguration().screenHeightDp/3),0,3);
  }
  public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);layout();}
- void help(){report("使用说明","先启动 Shizuku 的 ADB 模式并授权，重启后通常需要重新启动服务。\n\n应用页支持按状态筛选、按占用或名称排序；全选只覆盖当前筛选内未保护的第三方应用。「保护」可把应用排除出批量操作，关键组件自动受保护。轻点应用多选，长按打开系统详情。\n\n「一键清理」会自动列出运行中且未保护的应用，确认后只请求释放内存（am kill），不强行停止，也不会动系统进程。\n\n限制后台通过系统 AppOps 持续生效，可能延迟通知。恢复限制只撤销本工具保存过的策略。卸载或清除帧迹数据前请先恢复。释放内存请求系统回收可安全结束的进程，系统可能保留重要进程。强停可能中断任务。清缓存只清理存储缓存，无法恢复。\n\n进程页可按全部、应用、系统、受保护筛选，按内存或名称排序。点击进程查看父子关系和同应用进程组；系统进程只读，强停整组前会再次确认。RSS 是驻留内存之和，共享页可能重复计算。");}
+ void help(){report("使用说明","先启动 Shizuku 的 ADB 模式并授权，重启后通常需要重新启动服务。\n\n应用页支持按状态筛选、按占用或名称排序；全选只覆盖当前筛选内未保护的第三方应用。「保护」可把应用排除出清理、强停等破坏性批量操作，关键组件自动受保护。轻点应用多选，长按打开系统详情。点行内「保活」可为指定应用申请后台保活，新的「保活名单」筛选可直接查看；保活是逐应用的主动操作，不受「保护」标记阻止。\n\n「一键清理」会自动列出运行中且未保护的应用，确认后只请求释放内存（am kill），不强行停止，也不会动系统进程。\n\n限制后台通过系统 AppOps 持续生效，可能延迟通知。恢复限制只撤销本工具保存过的策略。卸载或清除帧迹数据前请先恢复。\n\n「后台保活」会为指定应用允许后台运行并加入系统电池优化（Doze）白名单。如果应用原本由帧迹「限制后台」，保活会替代这项限制；取消保活会移除帧迹添加的白名单、恢复后台策略，并保留可恢复的原限制记录。保活前系统已有的白名单不会被移除。荣耀的「应用启动管理」和厂商省电策略独立于这两项；可从保活确认框进入系统启动管理，进一步允许自启动和后台活动。没有 Root，无法保证应用永不被系统回收。\n\n释放内存请求系统回收可安全结束的进程，系统可能保留重要进程。强停可能中断任务。清缓存只清理存储缓存，无法恢复。\n\n算力测试的稳定烤机可选 30 / 60 / 180 秒、自定义 5–3600 秒或永续模式；永续会持续运行到手动停止。\n\n进程页可按全部、应用、系统、受保护筛选，点击列头按进程、CPU、内存或 PID 排序。点击进程查看父子关系和同应用进程组；系统进程只读，强停整组前会再次确认。RSS 是驻留内存之和，共享页可能重复计算。");}
 
  void memory(){
   ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(info);
@@ -190,14 +191,14 @@ public class Main extends Activity {
      Item i=new Item();i.p=p;i.uid=a.uid;i.name=a.loadLabel(pm).toString();i.rss=rss.getOrDefault(a.uid,0);
      String[] group=pm.getPackagesForUid(a.uid);
      i.locked=critical.contains(p)||group==null||group.length!=1||a.category==ApplicationInfo.CATEGORY_UNDEFINED&&p.contains(".inputmethod");
-     i.guard=i.locked||pref.getBoolean(p,vpn.contains(p)||p.matches("com.huawei.hwid|com.google.android.gms|cn.cj.pe|.*mail.*|com.tencent.mm|com.tencent.mobileqq|com.tencent.tim|com.alibaba.android.rimet|com.tencent.wework|com.ss.android.lark|org.telegram.*|com.whatsapp.*|io.wallpaperengine.weclient|.*vpn.*|.*authenticator.*")||a.category==ApplicationInfo.CATEGORY_SOCIAL);
-     i.blocked=limits.contains(p);data.add(i);
+      i.guard=i.locked||pref.getBoolean(p,vpn.contains(p)||p.matches("com.huawei.hwid|com.google.android.gms|cn.cj.pe|.*mail.*|com.tencent.mm|com.tencent.mobileqq|com.tencent.tim|com.alibaba.android.rimet|com.tencent.wework|com.ss.android.lark|org.telegram.*|com.whatsapp.*|io.wallpaperengine.weclient|.*vpn.*|.*authenticator.*")||a.category==ApplicationInfo.CATEGORY_SOCIAL);
+      i.blocked=limits.contains(p);i.kept=pref.contains(i.aliveKey());data.add(i);
     }
     Collections.sort(data,(a,b)->a.rss==b.rss?a.name.compareTo(b.name):Integer.compare(b.rss,a.rss));
    }catch(Exception e){error=e.toString();}
    String err=error;
    runOnUiThread(()->{busy=false;if(isDestroyed())return;
-    if(err.isEmpty()){all=data;chosen.clear();filter();if(page==2)loadProc();if(page==3)sceneList();
+    if(err.isEmpty()){all=data;chosen.clear();filter();if(page==2)loadProc();if(page==3)sceneList();if(page==7)renderKeepPage();
      if(all.isEmpty()&&remote!=null&&!retried){retried=true;status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty())refresh();},2800);}
     }else{count.setText("读取失败");update();report("读取失败",err);}
     if(remote==null&&api!=null)refresh();
@@ -209,7 +210,7 @@ public class Main extends Activity {
   ArrayList<String> pick=new ArrayList<>();for(Item i:all)if(chosen.contains(i.p)&&pick.size()<3)pick.add(i.name);
   long usedKb=0;for(Item i:all)if(chosen.contains(i.p))usedKb+=i.rss;
   String size=usedKb>=1048576?fmt("%.2f GiB",usedKb/1048576.):fmt("%.0f MiB",usedKb/1024.);
-  guide.setText(api==null?"点右上角设置连接 Shizuku":all.isEmpty()?(busy?"正在读取应用列表…":"请点刷新读取应用列表"):n==0?(tab==1?"轻点列表中的运行中应用，再选下方操作。":"想腾出运行内存？从「运行中」挑几个暂时不用的应用。"):(usedKb>0?"合计约 "+size+" · ":"")+TextUtils.join("、",pick)+(n>3?" 等":"")+"。点下方操作会先确认名单。");
+  guide.setText(api==null?"点右上角设置连接 Shizuku":all.isEmpty()?(busy?"正在读取应用列表…":"请点刷新读取应用列表"):n==0?(tab==4?"在「全部」中找应用，点行内「保活」即可加入；点「已保活」可取消。":tab==3?"保护名单中的应用不参与清理、强停等破坏性批量操作。":tab==2?"已限制名单可先恢复，再选择保活或其他操作。":tab==1?"轻点列表中的运行中应用，再选下方操作。":"想腾出运行内存？从「运行中」挑几个暂时不用的应用。"):(usedKb>0?"合计约 "+size+" · ":"")+TextUtils.join("、",pick)+(n>3?" 等":"")+"。点下方操作会先确认名单。");
   boolean anySaved=false;for(Item i:all)if(pref.contains(i.key())){anySaved=true;break;}
   for(int x=0;x<appActionViews.size();x++){
    int op=appActionOps.get(x);boolean usable=(op==5?(n>0||anySaved):n>0)&&!busy;
@@ -236,12 +237,12 @@ public class Main extends Activity {
  }
  void filter(){
   shown.clear();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
-  for(Item i:all)if((tab==0||tab==1&&i.rss>0||tab==2&&(i.blocked||pref.contains(i.key()))||tab==3&&i.guard)&&(i.name+i.p).toLowerCase(Locale.ROOT).contains(q))shown.add(i);
+  for(Item i:all)if((tab==0||tab==1&&i.rss>0||tab==2&&(i.blocked||pref.contains(i.key()))||tab==3&&i.guard||tab==4&&i.kept)&&(i.name+i.p).toLowerCase(Locale.ROOT).contains(q))shown.add(i);
   if(appSortByName)Collections.sort(shown,(x,y)->x.name.compareToIgnoreCase(y.name));
   else Collections.sort(shown,(x,y)->x.rss==y.rss?x.name.compareToIgnoreCase(y.name):Integer.compare(y.rss,x.rss));
-  int running=0,limited=0,guarded=0;for(Item i:all){if(i.rss>0)running++;if(i.blocked||pref.contains(i.key()))limited++;if(i.guard)guarded++;}
-  tabs[0].setText("全部 "+all.size());tabs[1].setText("运行中 "+running);tabs[2].setText("已限制 "+limited);tabs[3].setText("保护名单 "+guarded);
-  for(int j=0;j<4;j++){tabs[j].setBackground(shape(j==tab?DARK:BG,12));tabs[j].setTextColor(j==tab?-1:INK);}
+  int running=0,limited=0,guarded=0,kept=0;for(Item i:all){if(i.rss>0)running++;if(i.blocked||pref.contains(i.key()))limited++;if(i.guard)guarded++;if(i.kept)kept++;}
+  tabs[0].setText("全部 "+all.size());tabs[1].setText("运行中 "+running);tabs[2].setText("已限制 "+limited);tabs[3].setText("保护名单 "+guarded);tabs[4].setText("保活名单 "+kept);
+  for(int j=0;j<5;j++){tabs[j].setBackground(shape(j==tab?DARK:BG,12));tabs[j].setTextColor(j==tab?-1:INK);}
   count.setText(all.isEmpty()&&!busy?"尚未读取到应用  ·  点刷新重试":"共 "+all.size()+" 个第三方应用   ·   当前 "+shown.size()+" 个");update();
  }
  final android.util.LruCache<String,Drawable> icons=new android.util.LruCache<>(60);
@@ -262,14 +263,17 @@ public class Main extends Activity {
   public long getItemId(int n){return n;}
   public View getView(int n,View convert,ViewGroup par){
    Item i=getItem(n);boolean on=chosen.contains(i.p);
-   LinearLayout row=box(false);row.setPadding(d(8),d(3),d(9),d(3));row.setBackground(shape(on?0xffcceee0:i.guard?0xfff5f9f6:WHITE,15));
+   LinearLayout row=box(false);row.setPadding(d(8),d(3),d(9),d(3));row.setBackground(shape(on?0xffcceee0:i.kept?0xffedf6fa:i.guard?0xfff5f9f6:WHITE,15));
    TextView mark=txt(i.locked||i.guard?"–":on?"✓":"",13,on?-1:SOFT,true);mark.setGravity(Gravity.CENTER);
    mark.setBackground(shape(on?DARK:i.guard?0xffeef2ef:0xffe4ebe7,8));mark.setClickable(false);mark.setFocusable(false);add(row,mark,28,28,0,4);
    ImageView ic=new ImageView(Main.this);ic.setImageDrawable(icon(i.p));add(row,ic,36,36,0,5);
    LinearLayout col=box(true);TextView name=txt(i.name,15,INK,true);name.setSingleLine();name.setEllipsize(TextUtils.TruncateAt.END);
    add(col,name,-1,24,0,0);
-   TextView sub=txt((pref.contains(i.key())?"本机已限制 · ":i.blocked?"系统已限制 · ":"")+i.p,11,SOFT,false);sub.setSingleLine();sub.setEllipsize(TextUtils.TruncateAt.END);add(col,sub,-1,20,0,0);
+   TextView sub=txt((pref.contains(i.key())?"本机已限制 · ":i.blocked?"系统已限制 · ":"")+(i.kept?"已保活 · ":"")+i.p,11,SOFT,false);sub.setSingleLine();sub.setEllipsize(TextUtils.TruncateAt.END);add(col,sub,-1,20,0,0);
    add(row,col,0,-2,1,5);
+   TextView keep=button(i.kept?"已保活":"保活",i.kept?0xff306d80:0xffe4eff4,i.kept?WHITE:0xff285c70,v->confirmKeep(i));
+   if(i.locked){keep.setEnabled(false);keep.setAlpha(.36f);}
+   add(row,keep,58,35,0,2);
    add(row,txt(api==null?"—":i.rss>0?Math.max(1,i.rss/1024)+" MiB":"未运行",13,SOFT,false),72,34,0,2);
    add(row,button(i.locked?"受保护":i.guard?"已保护":"保护",i.guard?0xffe1f2eb:BG,INK,v->{
     if(busy)return;
@@ -280,6 +284,87 @@ public class Main extends Activity {
    row.setOnLongClickListener(v->{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+i.p)));return true;});
    return row;
   }
+ }
+ void keepAlivePage(){
+  keepPage=box(true);keepPage.setPadding(d(20),d(6),d(20),d(8));
+  LinearLayout head=box(false);
+  LinearLayout title=box(true);
+  add(title,txt("后台保活",24,INK,true),-1,36,0,0);
+  keepCount=txt("正在读取应用列表…",12,SOFT,false);add(title,keepCount,-1,-2,0,0);
+  add(head,title,0,-2,1,3);
+  add(head,button("系统启动管理",WHITE,INK,v->openStartupManager()),121,40,0,3);
+  add(head,button("刷新",WHITE,INK,v->refresh()),58,40,0,3);
+  add(keepPage,head,-1,-2,0,1);
+  LinearLayout info=box(true);info.setBackground(shape(0xffe8f3f7,16));info.setPadding(d(15),d(9),d(15),d(10));
+  add(info,txt("保活会做什么",13,INK,true),-1,-2,0,0);
+  TextView blurb=txt("为指定应用允许后台运行，并加入系统电池优化（Doze）白名单，待机分组会变为豁免。取消保活会移除帧迹添加的白名单、恢复后台策略和原有恢复记录；系统原本的白名单会保留。\n荣耀「应用启动管理」和厂商省电策略是另一层限制，没有 Root 无法保证应用永不被回收，可在系统启动管理中进一步允许自启动和后台活动。",12,SOFT,false);
+  blurb.setLineSpacing(d(2),1.12f);add(info,blurb,-1,-2,0,3);
+  add(keepPage,info,-1,-2,0,4);
+  keepSearch=new EditText(this);keepSearch.setHint("搜索要保活的应用名称或包名");keepSearch.setSingleLine();keepSearch.setTextSize(15);keepSearch.setTextColor(INK);keepSearch.setHintTextColor(SOFT);keepSearch.setBackground(shape(WHITE,12));keepSearch.setPadding(d(14),0,d(14),0);
+  add(keepPage,keepSearch,-1,44,0,3);
+  keepList=new ListView(this);keepList.setDivider(null);keepList.setDividerHeight(d(5));keepList.setAdapter(keepAdapter=new KeepRows());
+  add(keepPage,keepList,-1,0,1,4);
+  keepSearch.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){renderKeepPage();}public void afterTextChanged(Editable e){}});
+  pages.addView(keepPage);
+ }
+ void renderKeepPage(){
+  if(keepShown==null||keepCount==null)return;
+  keepShown.clear();String q=keepSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+  for(Item i:all)if((i.name+i.p).toLowerCase(Locale.ROOT).contains(q))keepShown.add(i);
+  Collections.sort(keepShown,(a,b)->a.kept!=b.kept?a.kept?-1:1:a.name.compareToIgnoreCase(b.name));
+  int kept=0;for(Item i:all)if(i.kept)kept++;
+  if(all.isEmpty())keepCount.setText(busy?"正在读取应用列表…":"尚未读取到应用，点刷新重试");
+  else keepCount.setText("已保活 "+kept+" 个   ·   共 "+all.size()+" 个第三方应用"+(q.isEmpty()?"":"   ·   当前 "+keepShown.size()+" 个"));
+  keepAdapter.notifyDataSetChanged();
+ }
+ class KeepRows extends BaseAdapter {
+  public int getCount(){return keepShown.size();}
+  public Item getItem(int n){return keepShown.get(n);}
+  public long getItemId(int n){return n;}
+  public View getView(int n,View convert,ViewGroup par){
+   Item i=getItem(n);
+   LinearLayout row=box(false);row.setPadding(d(11),d(5),d(11),d(5));row.setBackground(shape(i.kept?0xffedf6fa:WHITE,15));
+   ImageView ic=new ImageView(Main.this);ic.setImageDrawable(icon(i.p));add(row,ic,38,38,0,5);
+   LinearLayout col=box(true);TextView name=txt(i.name,15,INK,true);name.setSingleLine();name.setEllipsize(TextUtils.TruncateAt.END);add(col,name,-1,24,0,0);
+   String state=i.kept?"已保活 · ":pref.contains(i.key())?"本机已限制 · ":i.blocked?"系统已限制 · ":i.rss>0?"运行中 · ":"未运行 · ";
+   TextView sub=txt(state+i.p,11,SOFT,false);sub.setSingleLine();sub.setEllipsize(TextUtils.TruncateAt.END);add(col,sub,-1,20,0,0);
+   add(row,col,0,-2,1,5);
+   if(i.locked)add(row,txt("受保护",12,SOFT,false),78,36,0,2);
+   else add(row,button(i.kept?"已保活":"保活",i.kept?0xff306d80:0xffe4eff4,i.kept?WHITE:0xff285c70,v->confirmKeep(i)),78,38,0,2);
+   row.setOnClickListener(v->confirmKeep(i));
+   row.setOnLongClickListener(v->{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+i.p)));return true;});
+   return row;
+  }
+ }
+ void openStartupManager(){
+  Intent i=new Intent("hihonor.intent.action.HSM_STARTUPAPP_MANAGER");
+  i.setPackage("com.hihonor.systemmanager");
+  try{
+   if(getPackageManager().resolveActivity(i,0)==null){toast("未找到荣耀启动管理，请在系统设置中搜索");return;}
+   startActivity(i);
+  }catch(Exception e){toast("无法打开系统启动管理，请在系统设置中搜索");}
+ }
+ void confirmKeep(Item i){
+  if(busy)return;
+  if(i.locked){toast("关键组件或共享 UID，不调整保活");return;}
+  if(api==null){connect(true);return;}
+  boolean kept=pref.contains(i.aliveKey());
+  StringBuilder b=new StringBuilder();
+  if(kept){
+   String[] p=pref.getString(i.aliveKey(),"").split("\\|",-1);
+   boolean wasUser=p.length>1&&"1".equals(p[1]);
+   b.append("帧迹已为它设置后台保活：\n· 允许后台运行\n· 加入系统电池优化（Doze）白名单\n\n");
+   if(wasUser)b.append("它原本就在系统电池优化白名单中，取消保活不会移除原有白名单。\n\n");
+   b.append("取消保活会移除帧迹添加的白名单，并把后台策略恢复到保活前；如果保活前是帧迹的「限制后台」，也会恢复记录。\n\n");
+  }else{
+   b.append("帧迹会为它设置：\n· 允许后台运行（若目前被限制）\n· 加入系统电池优化（Doze）白名单\n\n");
+   if(pref.contains(i.key()))b.append("它目前在帧迹的「限制后台」名单里；保活会替代这项限制，取消保活会恢复原有限制及恢复记录。\n\n");
+   else if(i.blocked)b.append("它目前被其他方式限制后台；保活会改为允许，取消保活时恢复原策略。\n\n");
+   b.append("这能降低被休眠或回收的概率，但不能保证永久常驻。荣耀的「应用启动管理」和厂商省电策略仍可能停止它，可进一步在系统启动管理中允许自启动和后台活动。\n");
+  }
+  AlertDialog.Builder d=new AlertDialog.Builder(this).setTitle((kept?"已保活":"后台保活")+" · "+i.name).setMessage(b.toString()).setNegativeButton(kept?"保留":"取消",null).setPositiveButton(kept?"取消保活":"确认保活",(x,y)->runBatch(kept?7:6,new ArrayList<>(Collections.singletonList(i))));
+  if(kept)d.setNeutralButton("系统启动管理",(x,y)->openStartupManager());
+  d.show();
  }
  void confirm(int op){
   if(busy)return;
@@ -301,27 +386,72 @@ public class Main extends Activity {
     String result;
     try{
      int code=op;
-     if(op==4){
-      String old=remote.call(5,i.p,i.uid);
-      if(!old.matches("default|allow")){notes.append(i.name+" · 跳过已有或未知策略\n");continue;}
-      if(!pref.edit().putString(i.key(),old).commit())throw new Exception();
-     }
-     if(op==5)code="allow".equals(pref.getString(i.key(),""))?7:6;
-     result=remote.call(code,i.p,i.uid);
-     if(result.equals("OK")){ok++;if(op==5)pref.edit().remove(i.key()).commit();}
-     else if(op==4&&result.startsWith("跳过"))pref.edit().remove(i.key()).commit();
-    }catch(Exception e){result="连接异常，请核查";}
-    notes.append(i.name+" · "+(result.equals("OK")?"已执行":result)+"\n");
-    int current=batch.indexOf(i)+1;runOnUiThread(()->selected.setText(title+"   "+current+" / "+batch.size()));
+      if(op==6){
+       if(pref.contains(i.aliveKey())){result="已在保活名单";}
+       else{
+        String oldLimit=pref.getString(i.key(),"");
+        String keep=remote.call(22,i.p,i.uid);
+        if(keep.startsWith("OK|")){
+         String[] p=keep.split("\\|",-1);
+         String before=p.length>1?p[1]:"";
+         String already=p.length>2?p[2]:"0";
+         if(!pref.edit().putString(i.aliveKey(),before+"|"+already+"|"+oldLimit).commit())throw new Exception("无法保存保活记录");
+         if(!oldLimit.isEmpty())pref.edit().remove(i.key()).commit();
+         result="OK";
+        }else result=keep;
+       }
+      }else if(op==7){
+       String[] p=pref.getString(i.aliveKey(),"").split("\\|",-1);
+       if(p.length<2||p[0].isEmpty()){result="不在保活名单";}
+       else{
+        String before=p[0];boolean wasUser="1".equals(p[1]);String oldLimit=p.length>2?p[2]:"";
+        String removed=wasUser?"OK":remote.call(23,i.p,i.uid);
+        if(!removed.equals("OK"))result=removed;
+        else{
+         String restored="OK";
+         if(before.matches("ignore|deny|allow|default")){
+          int restore=before.equals("ignore")?24:before.equals("default")?25:before.equals("allow")?26:27;
+          restored=remote.call(restore,i.p,i.uid);
+         }else restored="无法识别原后台策略";
+         if(!restored.equals("OK"))result="保活状态已变化，但后台策略未恢复："+restored;
+         else{
+          pref.edit().remove(i.aliveKey()).commit();
+          if("ignore".equals(before)&&!oldLimit.isEmpty())pref.edit().putString(i.key(),oldLimit).commit();
+          result="OK";
+         }
+        }
+       }
+      }else if(op==4){
+       String old=remote.call(5,i.p,i.uid);
+       if(!old.matches("default|allow")){notes.append(i.name+" · 跳过已有或未知策略\n");continue;}
+       if(!pref.edit().putString(i.key(),old).commit())throw new Exception();
+       result=remote.call(code,i.p,i.uid);
+       if(result.equals("OK")){ok++;}
+       else if(result.startsWith("跳过"))pref.edit().remove(i.key()).commit();
+      }else{
+       if(op==5)code="allow".equals(pref.getString(i.key(),""))?7:6;
+       result=remote.call(code,i.p,i.uid);
+       if(result.equals("OK")){ok++;if(op==5)pref.edit().remove(i.key()).commit();}
+      }
+      if((op==6||op==7)&&"OK".equals(result))ok++;
+     }catch(Exception e){result="连接异常，请核查";}
+     notes.append(i.name+" · "+(result.startsWith("OK")?(op==6?"已保活":op==7?"已取消":"已执行"):result)+"\n");
+     int current=batch.indexOf(i)+1;runOnUiThread(()->selected.setText(title+"   "+current+" / "+batch.size()));
    }
-   String summary=title+"   "+ok+" / "+batch.size()+" 已执行";
+   String summary=title+"   "+ok+" / "+batch.size()+" "+(op==6?"已完成":op==7?"已取消":"已执行");
    String log=android.text.format.DateFormat.format("MM-dd HH:mm",System.currentTimeMillis())+"  "+summary+"\n"+notes+"\n"+pref.getString("log","");
    pref.edit().putString("log",log.substring(0,Math.min(14000,log.length()))).apply();
    runOnUiThread(()->{busy=false;if(!isDestroyed()){report(summary,notes.toString());refresh();}});
   });
  }
 
- FrameLayout pages;
+  FrameLayout pages;
+  LinearLayout keepPage;
+  ListView keepList;
+  BaseAdapter keepAdapter;
+  ArrayList<Item> keepShown=new ArrayList<>();
+  EditText keepSearch;
+  TextView keepCount;
  ScrollView overview,scenes;
  LinearLayout taskPage,sceneRoot;
  TextView[] nav=new TextView[4],metric=new TextView[8],caption=new TextView[8];
@@ -714,15 +844,15 @@ public class Main extends Activity {
  }
  void settings(){
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","打开 Scene","操作记录","使用说明"};
-  new AlertDialog.Builder(this).setTitle("帧迹  3.7.0").setItems(menu,(dialog,n)->{
+ new AlertDialog.Builder(this).setTitle("帧迹  3.8.0").setItems(menu,(dialog,n)->{
    switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:launchScene();break;case 3:report("操作记录",pref.getString("log","暂无记录"));break;case 4:help();break;}
   }).show();
  }
  void go(int n){
   page=n;for(int j=0;j<pages.getChildCount();j++)pages.getChildAt(j).setVisibility(j==n?View.VISIBLE:View.GONE);
   for(TabIcon i:iconsBar)if(i!=null)i.invalidate();
-  if(n==5)lab.home();else if(n==0)board.update();else if(n==4){energy=-1;prevSum=0;round=0;tick();}else if(n==1)memory();else if(n==2)loadProc();else if(n==3)sceneList();else if(n==6&&hub!=null)hub.scrollTo(0,0);
+  if(n==5)lab.home();else if(n==0)board.update();else if(n==4){energy=-1;prevSum=0;round=0;tick();}else if(n==1)memory();else if(n==2)loadProc();else if(n==3)sceneList();else if(n==6&&hub!=null)hub.scrollTo(0,0);else if(n==7)renderKeepPage();
  }
  protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(req==91&&res==RESULT_OK&&data!=null&&data.getData()!=null)lab.export(data.getData());}
- @Override public void onBackPressed(){if(page==5&&lab.root.getChildCount()>0&&!lab.atHome)lab.home();else if(page!=0)go(0);else super.onBackPressed();}
+ @Override public void onBackPressed(){if(page==5&&lab.root.getChildCount()>0&&!lab.atHome)lab.home();else if(page==7)go(6);else if(page!=0)go(0);else super.onBackPressed();}
 }

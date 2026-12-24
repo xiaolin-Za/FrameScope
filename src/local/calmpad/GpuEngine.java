@@ -511,7 +511,9 @@ public final class GpuEngine implements AutoCloseable {
                                   AtomicBoolean cancel) throws Exception {
         ensureOpen();
         if (mode == null) mode = DEFAULT_MODE;
-        long durationNs = Math.max(500L, durationMs) * 1_000_000L;
+        // durationMs <= 0 means run until the caller flips cancel or stops the engine.
+        long durationNs = durationMs <= 0L ? Long.MAX_VALUE
+                : Math.max(500L, durationMs) * 1_000_000L;
         int buffer = 0;
         int customProgram = 0;
         try {
