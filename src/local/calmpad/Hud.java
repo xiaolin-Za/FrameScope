@@ -57,7 +57,7 @@ public class Hud extends View{
   void ring(Canvas c,int j,String caption,String value,float amount,int color){
    float x=36+63.5f*j;
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(7f);p.setStrokeCap(Paint.Cap.ROUND);
-   p.setColor(0xffababaa);c.drawCircle(x,36,22.5f,p);
+   p.setColor(0x22ffffff);c.drawCircle(x,36,22.5f,p);
    if(Float.isFinite(amount)&&amount>0){
     gaugeRect.set(x-22.5f,13.5f,x+22.5f,58.5f);p.setColor(color);c.drawArc(gaugeRect,-90,3.6f*Math.min(100,amount),false,p);
    }
@@ -84,7 +84,7 @@ public class Hud extends View{
    p.setTextSize(size);p.setTextAlign(right?Paint.Align.RIGHT:Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",0));float baseline=y-(p.ascent()+p.descent())/2;
    p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(str,x,baseline,p);
   }
-   final int dim=0xffe3e4e1,white=0xffffffff,mint=0xff63d693,warm=0xffffa078;
+   final int dim=0xffe3e4e1,white=0xffffffff,mint=0xff05d98d,lime=0xff87cb00,warm=0xffffa078;
  boolean hot(int id){return id>=6&&id<=8&&alarms[id-6];}
  String alarmLabel(){
   int pick=-1;float worst=0;int total=0;
@@ -106,15 +106,15 @@ public class Hud extends View{
   boolean rec=svc.file!=null;int accent=hot(8)||hot(6)||hot(7)?warm:white;String alarm=alarmLabel();
   int a=(int)(255*alpha);
   if(mini){
-   p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(a,121,122,119));c.drawRoundRect(0,0,w,h,6,6,p);
+    p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(a,38,38,38));c.drawRoundRect(0,0,w,h,6,6,p);
     float f=cpuFreq(sample.v);
-    ring(c,0,"CPU",Float.isFinite(f)?Math.round(f)+"MHz":"—",sample.v[1],hot(6)?warm:0xff63d693);
-    ring(c,1,"GPU","—",sample.v[2],hot(7)?warm:0xff63d693);
-    ring(c,2,Sample.value(10,sample.v[10])+(sample.v[13]>0?"+":""),Sample.value(8,sample.v[8]),sample.v[10],hot(8)?warm:0xff96c93d);
+    ring(c,0,"CPU",Float.isFinite(f)?Math.round(f)+"MHz":"—",sample.v[1],hot(6)?warm:mint);
+    ring(c,1,"GPU","—",sample.v[2],hot(7)?warm:mint);
+    ring(c,2,Sample.value(10,sample.v[10])+(sample.v[13]>0?"+":""),Sample.value(8,sample.v[8]),sample.v[10],hot(8)?warm:lime);
    if(rec){p.setColor(0xffff553e);c.drawCircle(w-8,8,3.4f,p);}
     c.restore();return;
   }
-  p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(a,121,122,119));c.drawRoundRect(0,0,w,h,6,6,p);
+  p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(a,38,38,38));c.drawRoundRect(0,0,w,h,6,6,p);
     if(rec){p.setStyle(Paint.Style.FILL);p.setColor(0xffff725d);c.drawCircle(w-63,21,3.5f,p);}
    drawText(c,rec?"长按停止":"长按录制",w-14,21,10,rec?white:dim,true);
    long sec=(android.os.SystemClock.elapsedRealtime()-svc.start)/1000;

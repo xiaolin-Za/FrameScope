@@ -123,7 +123,7 @@ class Lab {
   LinearLayout r=row(right);
   btn(r,"大小  "+prefs.getInt("scale",100)+"%",false,this::customSize);
   btn(r,"底色不透明度  "+prefs.getInt("opacity",75)+"%",false,()->choose("底色不透明度（只作用于背景）","opacity",new String[]{"45%","60%","75%","90%","100%"},new int[]{45,60,75,90,100},75));
-  txt(right,"「底色不透明度」只改变浮层底色；文字、数字、圆环、描边和录制状态始终 100% 不透明。底色越透，底层文字会越多透出，建议 75% 以上。",13,false);
+  txt(right,"「底色不透明度」只改变三环摘要和展开面板的黑色半透明底，文字、数字、圆环和录制状态始终实色。帧率椭圆独立使用 Scene 同款暗金底，不随此值变淡。",13,false);
   txt(right,"电池与温控",18,true);
   LinearLayout energy=row(right);btn(energy,"充电统计",false,()->battery(true));btn(energy,"放电统计",false,()->battery(false));
   LinearLayout temp=row(right);btn(temp,"传感器",false,()->inspect(19));btn(temp,"温度告警",false,this::warnings);

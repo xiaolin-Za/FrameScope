@@ -33,17 +33,15 @@ public class FpsHud extends View{
  }
  @Override protected void onDraw(Canvas c){
   c.save();c.scale(scale,scale);
-  int a=(int)(255*alpha);
   float cx=w/2,cy=h/2,r=h/2;
-  p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(a,121,122,119));c.drawRoundRect(0,0,w,h,r,r,p);
-  p.setStyle(Paint.Style.STROKE);
-  p.setStrokeWidth(1.5f);p.setColor(0xff63d693);c.drawRoundRect(1.5f,1.5f,w-1.5f,h-1.5f,r-1.5f,r-1.5f,p);
+  // Scene's separate frame-rate oval is a khaki capsule with no outline, independent of the rings' backdrop.
+  p.setStyle(Paint.Style.FILL);p.setColor(0xb37e6900);c.drawRoundRect(0,0,w,h,r,r,p);
   float fps=svc.root==null?Float.NaN:svc.root.sample.v[0];
   boolean ok=Float.isFinite(fps)&&fps>=0;
   String s=ok?String.format(Locale.US,"%.1f",fps):"—";
   p.setTextSize(s.length()>4?13.5f:14.5f);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);
   float baseline=cy-(p.ascent()+p.descent())/2;
-  p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);c.drawText(s,cx,baseline,p);
+  p.setStyle(Paint.Style.FILL);p.setColor(0xffe3e3e3);c.drawText(s,cx,baseline,p);
   c.restore();
  }
  float ox,oy;int x,y;boolean move;
