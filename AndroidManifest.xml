@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.calmpad" android:versionCode="51" android:versionName="4.3.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.calmpad" android:versionCode="52" android:versionName="4.3.1">
 <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
 <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
@@ -11,7 +11,7 @@
 <service android:name=".FloatMeter" android:exported="false" android:foregroundServiceType="specialUse">
 <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated live performance overlay with a visible stop control"/>
 </service>
-<activity android:name=".Main" android:exported="true" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden">
+<activity android:name=".Main" android:exported="true">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity>
 <activity android:name=".GpuLabActivity" android:exported="true"/>
