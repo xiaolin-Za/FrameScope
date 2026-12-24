@@ -80,7 +80,7 @@ public class Main extends Activity {
  }
  public void onCreate(Bundle b){
   super.onCreate(b);pref=getSharedPreferences("rules",0);
- args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(25);
+ args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(26);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -150,7 +150,7 @@ public class Main extends Activity {
   add(body,scroll,wide?347:-1,wide?-1:Math.min(265,getResources().getConfiguration().screenHeightDp/3),0,3);
  }
  public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);layout();}
- void help(){report("使用说明","先启动 Shizuku 的 ADB 模式并授权，重启后通常需要重新启动服务。\n\n应用页支持按状态筛选、按占用或名称排序；全选只覆盖当前筛选内未保护的第三方应用。「保护」可把应用排除出清理、强停等破坏性批量操作，关键组件自动受保护。轻点应用多选，长按打开系统详情。点行内「保活」可为指定应用申请后台保活，新的「保活名单」筛选可直接查看；保活是逐应用的主动操作，不受「保护」标记阻止。\n\n「一键清理」会自动列出运行中且未保护的应用，确认后只请求释放内存（am kill），不强行停止，也不会动系统进程。\n\n限制后台通过系统 AppOps 持续生效，可能延迟通知。恢复限制只撤销本工具保存过的策略。卸载或清除帧迹数据前请先恢复。\n\n「后台保活」会为指定应用允许后台运行并加入系统电池优化（Doze）白名单。如果应用原本由帧迹「限制后台」，保活会替代这项限制；取消保活会移除帧迹添加的白名单、恢复后台策略，并保留可恢复的原限制记录。保活前系统已有的白名单不会被移除。荣耀的「应用启动管理」和厂商省电策略独立于这两项；可从保活确认框进入系统启动管理，进一步允许自启动和后台活动。没有 Root，无法保证应用永不被系统回收。\n\n「强制编译」在功能中心的应用与系统分组打开，也可从功能中心搜索。清单列出除输入法、桌面、共享 UID 等关键组件外的第三方应用，支持多选、「全选 / 清空」；受保护但非关键的应用也可以编译。确认后逐个执行 ART speed 编译，并跳到应用页显示进度。编译会影响后续启动速度，不清数据、不强停，但可能耗时、占用存储并发热，请保持供电。\n\n释放内存请求系统回收可安全结束的进程，系统可能保留重要进程。强停可能中断任务。清缓存只清理存储缓存，无法恢复。\n\n算力测试的一轮体检完成后会按五项实测生成「帧迹算力分」，并同时显示、保存「本次」和「最高」分数；原始成绩和算力分写入测试档案，重启应用仍可查看最近 20 条中的最近 4 条。算力分只用于一轮体检，烤机采用自定义内核和时长，不混入综合分。一轮体检目前仍执行五项；第 06 项 3D 渲染为预留题目，暂不执行、不计分。稳定烤机可选 30 / 60 / 180 秒、自定义 5–3600 秒或永续模式；永续会持续运行到手动停止。\n\n进程页可按全部、应用、系统、受保护筛选，点击列头按进程、CPU、内存或 PID 排序。点击进程查看父子关系和同应用进程组；系统进程只读，强停整组前会再次确认。RSS 是驻留内存之和，共享页可能重复计算。");}
+ void help(){report("使用说明","先启动 Shizuku 的 ADB 模式并授权，重启后通常需要重新启动服务。\n\n应用页支持按状态筛选、按占用或名称排序；全选只覆盖当前筛选内未保护的第三方应用。「保护」可把应用排除出清理、强停等破坏性批量操作，关键组件自动受保护。轻点应用多选，长按打开系统详情。点行内「保活」可为指定应用申请后台保活，新的「保活名单」筛选可直接查看；保活是逐应用的主动操作，不受「保护」标记阻止。\n\n「一键清理」会自动列出运行中且未保护的应用，确认后只请求释放内存（am kill），不强行停止，也不会动系统进程。\n\n限制后台通过系统 AppOps 持续生效，可能延迟通知。恢复限制只撤销本工具保存过的策略。卸载或清除帧迹数据前请先恢复。\n\n「后台保活」会为指定应用允许后台运行并加入系统电池优化（Doze）白名单。如果应用原本由帧迹「限制后台」，保活会替代这项限制；取消保活会移除帧迹添加的白名单、恢复后台策略，并保留可恢复的原限制记录。保活前系统已有的白名单不会被移除。荣耀的「应用启动管理」和厂商省电策略独立于这两项；可从保活确认框进入系统启动管理，进一步允许自启动和后台活动。没有 Root，无法保证应用永不被系统回收。\n\n「强制编译」在功能中心的应用与系统分组打开，也可从功能中心搜索。清单列出除输入法、桌面、共享 UID 等关键组件外的第三方应用，支持多选、「全选 / 清空」；受保护但非关键的应用也可以编译。确认后逐个执行 ART speed 编译，并跳到应用页显示进度。编译会影响后续启动速度，不清数据、不强停，但可能耗时、占用存储并发热，请保持供电。\n\n释放内存请求系统回收可安全结束的进程，系统可能保留重要进程。强停可能中断任务。清缓存只清理存储缓存，无法恢复。\n\n算力测试的一轮体检完成后会按五项实测生成「帧迹算力分」，并同时显示、保存「本次」和「最高」分数；原始成绩和算力分写入测试档案，重启应用仍可查看最近 20 条中的最近 4 条。算力分只用于一轮体检，烤机采用自定义内核和时长，不混入综合分。一轮体检目前仍执行五项；3D 渲染是独立的预留跑分题，暂不执行、不计分。稳定烤机可选 30 / 60 / 180 秒、自定义 5–3600 秒或永续模式；永续会持续运行到手动停止。\n\n进程页可按全部、应用、系统、受保护筛选，点击列头按进程、CPU、内存或 PID 排序。点击进程查看父子关系和同应用进程组；系统进程只读，强停整组前会再次确认。RSS 是驻留内存之和，共享页可能重复计算。");}
 
  void memory(){
   ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(info);
@@ -844,7 +844,7 @@ public class Main extends Activity {
  }
  void settings(){
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","打开 Scene","操作记录","使用说明"};
- new AlertDialog.Builder(this).setTitle("帧迹  3.8.3").setItems(menu,(dialog,n)->{
+ new AlertDialog.Builder(this).setTitle("帧迹  3.8.4").setItems(menu,(dialog,n)->{
    switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:launchScene();break;case 3:report("操作记录",pref.getString("log","暂无记录"));break;case 4:help();break;}
   }).show();
  }

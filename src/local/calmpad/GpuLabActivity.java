@@ -65,7 +65,7 @@ public class GpuLabActivity extends Activity {
                     + "03  FP32 矩阵向量｜mat4 × vec4 迭代，四组结果，贴近图形矩阵运算。\n"
                     + "04  INT32 整数｜uvec4 独立乘加，成绩单位 GOPS（十亿次整数运算/秒）。\n"
                     + "05  内存带宽｜64 MiB 双缓冲拷贝，读写合计 128 MiB / 轮，成绩单位 GB/s。\n"
-                    + "06  3D 渲染｜预留题目，等待后续接入；目前不执行、不参与算力分。\n"
+                    + "3D 渲染跑分｜独立预留题目，不在一轮体检五项内；等待后续接入，目前不执行、不计分。\n"
                     + "专项烤机｜可选 MADD / MUL / ADD / MADD+ADD、vec4 / vec3 / vec2 / 标量、FP32 / mediump，预设 30 / 60 / 180 秒、自定义 5–3600 秒或永续手动停止，观察算力、温度和功耗曲线。\n"
                     + "读分口径｜乘加计 2 FLOPs，乘或加计 1 FLOP；三轮取中位数并用 glFinish 同步的墙钟时间。成绩不是硬件理论峰值，温度、供电和后台负载都会影响结果；关闭悬浮窗可减少干扰。\n"
                     + "综合算力分｜一轮体检五项等权折算，YLP-W00 实测基准对应 1000 分；点按「帧迹算力分」卡可看完整口径。";
@@ -75,7 +75,7 @@ public class GpuLabActivity extends Activity {
                     + "五项等权，FP32、mediump、矩阵单位 GFLOPS，INT32 单位 GOPS，带宽单位 GB/s；结果四舍五入到整数。参考值来自 YLP-W00 的公开实测样本，恰好对应 1000 分。\n\n"
                     + "它不是安兔兔、3DMark 等第三方跑分，也不代表游戏帧率。分数受温度、供电、驱动和后台负载影响，请结合原始五项成绩和测试状态判断。\n\n"
                     + "结果卡同时显示最近一次完整闪测的「本次」分数和历史最高的「最高」分数，两者都保存在本机，重启应用后仍保留。清空测试档案会同时清空最高分。\n\n"
-                    + "只有标准「一轮体检」会生成算力分。烤机使用自定义内核和时长，不生成这项分数。3D 渲染已预留为第 06 项，当前不执行、不计分。";
+                    + "只有标准「一轮体检」会生成算力分。烤机使用自定义内核和时长，不生成这项分数。3D 渲染是单独的预留跑分题，当前不执行、不计分。";
 
     private static final int BG = 0xfff3f0e7;
     private static final int INK = 0xff173f37;
@@ -526,6 +526,8 @@ public class GpuLabActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         addM(left, buildQuickCard(), LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 13, 0, 0);
+        addM(left, buildRenderCard(), LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 13, 0, 0);
         addM(left, buildStressCard(), LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 0, 0, 0);
         right.addView(buildTelemetryCard(), new LinearLayout.LayoutParams(
@@ -597,7 +599,7 @@ public class GpuLabActivity extends Activity {
         addM(content, valueRow, -1, -2, 0, 0, 2, 0, 0);
         heroLabel = text("FP32 单精度实测峰值", 14, MINT, true);
         addM(content, heroLabel, -1, -2, 0, 0, 3, 0, 0);
-        heroSub = text("5 项实测 + 1 项 3D 渲染预留 · 可记录 · 可复测", 11, 0xffa9c9bd, false);
+        heroSub = text("5 项实测 · 独立 3D 渲染预留 · 可记录 · 可复测", 11, 0xffa9c9bd, false);
         addM(content, heroSub, -1, -2, 0, 0, 5, 0, 0);
         mainButton = text("正在载入 GPU…", 15, 0xff153b33, true);
         mainButton.setGravity(Gravity.CENTER);
@@ -630,7 +632,7 @@ public class GpuLabActivity extends Activity {
         setPill(quickStatus, "待命", 0xffe6eee8, SOFT);
         add(head, quickStatus, -2, -2, 0);
         addM(card, head, -1, -2, 0, 0, 0, 0, 3);
-        addM(card, text("向量、半精度、矩阵、整数与内存带宽五项一次跑完并生成算力分；第 06 项 3D 渲染已预留。",
+        addM(card, text("向量、半精度、矩阵、整数与内存带宽，五项一次跑完并生成算力分。",
                 12, SOFT, false), -1, -2, 0, 0, 0, 0, 7);
         LinearLayout scoreBox = rowBox();
         scoreBox.setBackground(rounded(0xfffff1da, 18));
@@ -680,20 +682,45 @@ public class GpuLabActivity extends Activity {
             }
             add(card, quickRows[i].box, -1, -2, 0);
         }
-        // 第 06 项是 3D 渲染的预留位（先空着）：目前不创建引擎任务、不写结果、不计分。
-        // 后续接入时新增渲染场景和引擎入口，把结果并入 GpuEngine.QuickResult，
-        // 在这里替换成真实结果行，并同步确定第 06 项权重和更新算力分公式。
-        View renderDivider = new View(this);
-        renderDivider.setBackgroundColor(LINE);
-        addM(card, renderDivider, -1, dp(1), 0, 4, 0, 4, 0);
-        QuickRow renderReserve = quickRow("06", "3D 渲染",
-                "预留题目 · 等待后续实现，接入前不参与测试与计分",
-                0xffe8eef6, 0xff4d7696, "待定", "预留 · 暂不计分");
-        renderReserve.value.setTextColor(MUTED);
-        renderReserve.unit.setTextColor(0xff94a39a);
-        add(card, renderReserve.box, -1, -2, 0);
-        addM(card, text("每项先热身，再三轮取中位数；结束前校验结果，成绩才算有效。3D 渲染为预留题目，当前不参与测试与计分。",
+        addM(card, text("每项先热身，再三轮取中位数；结束前校验结果，成绩才算有效。",
                 11, MUTED, false), -1, -2, 0, 0, 5, 0, 0);
+        return card;
+    }
+
+    private LinearLayout buildRenderCard() {
+        LinearLayout card = panel();
+        LinearLayout head = rowBox();
+        add(head, text("3D 渲染跑分", 21, INK, true), 0, -2, 1);
+        TextView badge = text("预留", 11, 0xff51568a, true);
+        badge.setGravity(Gravity.CENTER);
+        badge.setPadding(dp(11), dp(4), dp(11), dp(4));
+        badge.setBackground(rounded(0xffe8eaf8, 12));
+        add(head, badge, -2, -2, 0);
+        addM(card, head, -1, -2, 0, 0, 0, 0, 3);
+        addM(card, text("独立的 3D 图形跑分题目，不计入一轮体检的五项算力分。",
+                12, SOFT, false), -1, -2, 0, 0, 0, 0, 7);
+        // 3D 渲染的预留位（先空着）：目前不创建渲染任务、不写结果、不计分。
+        // 后续接入时新增场景、离线渲染入口和结果字段，在这里替换成真实成绩行。
+        LinearLayout reserve = colBox();
+        reserve.setBackground(roundedStroke(0xfff3f5fb, 0xffd5dbef, 17));
+        reserve.setPadding(dp(16), dp(12), dp(16), dp(13));
+        LinearLayout scoreLine = rowBox();
+        LinearLayout state = colBox();
+        state.setGravity(Gravity.CENTER_VERTICAL);
+        add(state, text("测试状态", 11, MUTED, false), -1, -2, 0);
+        addM(state, text("待接入 · 尚未实现", 15, 0xff485783, true), -1, -2, 0, 0, 2, 0, 0);
+        add(scoreLine, state, 0, -2, 1);
+        LinearLayout score = colBox();
+        score.setGravity(Gravity.END);
+        add(score, text("渲染分", 11, MUTED, false), -2, -2, 0);
+        add(score, text("—", 31, 0xff7a85a8, true), -2, -2, 0);
+        add(scoreLine, score, -2, -2, 0);
+        add(reserve, scoreLine, -1, -2, 0);
+        TextView detail = text("预留题目 · 当前不执行任何 3D 渲染，也不生成占位分。后续接入场景、渲染负载与评分口径后，在这里显示成绩。",
+                11.5f, SOFT, false);
+        detail.setLineSpacing(dp(2), 1.12f);
+        addM(reserve, detail, -1, -2, 0, 0, 7, 0, 0);
+        addM(card, reserve, -1, -2, 0, 0, 9, 0, 0);
         return card;
     }
 
@@ -1348,7 +1375,7 @@ public class GpuLabActivity extends Activity {
         heroNumber.setTextSize(48);
         heroUnit.setText("GFLOPS");
         heroLabel.setText("FP32 单精度实测峰值");
-        heroSub.setText("5 项实测 · 约 15 秒 · 1 项 3D 渲染预留");
+        heroSub.setText("5 项实测 · 约 15 秒 · 独立 3D 渲染预留");
         dial.setAccent(ORANGE);
         dial.setState(0, "待命", "5 项基准");
     }

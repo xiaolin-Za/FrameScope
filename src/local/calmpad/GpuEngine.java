@@ -150,8 +150,8 @@ public final class GpuEngine implements AutoCloseable {
         public boolean verified;
     }
 
-    // 预留第 06 项 3D 渲染：当前 QuickResult 只承载已实现的五项。
-    // 后续接入时新增渲染题目的引擎入口与结果字段，再同步 GpuLabActivity 的结果行与算力分权重。
+    // 3D 渲染跑分是独立预留题，不属于这里的 QuickResult 五项。
+    // 后续接入时新增渲染任务的引擎入口与结果字段，再同步 GpuLabActivity 的独立卡片与评分口径。
     public static final class QuickResult {
         public ComputeResult fp32;
         public ComputeResult half;
