@@ -1,16 +1,29 @@
 package local.calmpad;
+import android.animation.ValueAnimator;
 import android.graphics.*;
 import android.view.*;
+import android.view.animation.DecelerateInterpolator;
 class TabIcon extends View{
- final int target;final String name;final Main main;Paint p=new Paint(1);
+ final int target;final String name;final Main main;Paint p=new Paint(1);float activeAmount;ValueAnimator activeAnim;
  TabIcon(Main a,int i,String n,int t){super(a);main=a;target=t;name=n;setContentDescription(n);}
+ boolean isActive(){
+  return target>=0&&(target==main.page||target==6&&main.page==7||target==5&&FloatMeter.active);
+ }
+ void animateActive(boolean on,boolean animate){
+  float want=on?1f:0f;
+  if(activeAnim!=null){activeAnim.cancel();activeAnim=null;}
+  if(!animate||Math.abs(activeAmount-want)<.0001f){activeAmount=want;invalidate();return;}
+  final ValueAnimator next=ValueAnimator.ofFloat(activeAmount,want);
+  next.setDuration(250);next.setInterpolator(new DecelerateInterpolator(1.6f));
+  next.addUpdateListener(a->{activeAmount=(Float)a.getAnimatedValue();invalidate();});
+  activeAnim=next;next.start();
+ }
  protected void onDraw(Canvas c){
   float u=getResources().getDisplayMetrics().density;boolean compact=getWidth()/u<64;
-  boolean active=target>=0&&(target==main.page||target==6&&main.page==7||target==5&&FloatMeter.active);
   float w=getWidth()/u,h=getHeight()/u;
   c.save();c.scale(u,u);
-  if(active||target==5){p.setColor(active?0xff103e3b:0xffcfede1);c.drawRoundRect(2,h/2-19,w-2,h/2+19,21,21,p);}
-  p.setColor(active?-1:target==5?0xff096556:0xff475f5b);p.setTextAlign(Paint.Align.CENTER);
+  int plain=target==5?0xff096556:0xff475f5b;
+  p.setColor(Motion.blend(plain,0xffffffff,activeAmount));p.setTextAlign(Paint.Align.CENTER);
   p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(compact?12:15);
   String label=name;
 

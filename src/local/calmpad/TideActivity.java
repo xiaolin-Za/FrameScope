@@ -45,7 +45,7 @@ public final class TideActivity extends Activity implements GLSurfaceView.Render
   TextView notes=text("成绩与规则",14,0xff8cdac5,true);notes.setGravity(Gravity.CENTER);notes.setOnClickListener(v->{if(!testing)rules();});bottom.addView(notes,dp(112),dp(42));
   button=text("开始跑分",16,0xff143732,true);button.setGravity(Gravity.CENTER);button.setBackground(pill(0xff92f1cb));button.setEnabled(false);
   button.setOnClickListener(v->{if(testing)cancel("已停止，本轮不计分");else startTest();});bottom.addView(button,dp(137),dp(42));root.addView(bottom,-1,dp(62));
-  setContentView(root);idle();
+  setContentView(root);Motion.install(this);idle();
   surface.setOnClickListener(v->{if(!testing&&!broken){preview=(preview+1)%3;surface.requestRender();}});
  }
 

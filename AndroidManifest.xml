@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.calmpad" android:versionCode="40" android:versionName="3.9.7">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.calmpad" android:versionCode="41" android:versionName="3.9.8">
 <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
 <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>

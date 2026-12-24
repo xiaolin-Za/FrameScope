@@ -537,6 +537,7 @@ public class GpuLabActivity extends Activity {
         addM(right, buildAboutCard(), LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, 0, 0, 0, 0);
         setContentView(scroll);
+        Motion.install(this);
     }
 
     private void buildHeader(LinearLayout page) {
@@ -698,7 +699,7 @@ public class GpuLabActivity extends Activity {
             selected[k]=p.getInt("choice"+k,TideActivity.defaults[k]);
             for(int j=0;j<choices[k].length;j++){
                 TextView item=choices[k][j];boolean on=j==selected[k];
-                item.setBackground(rounded(on?0xff185a53:0xffecf1ef,12));item.setTextColor(on?0xffffffff:0xff38534f);
+                Motion.tint(item,on?0xff185a53:0xffecf1ef,on?0xffffffff:0xff38534f);
             }
         }
         int best=p.getInt(selected[1]+"-"+selected[2]+"-"+(selected[0]==1),0);
@@ -724,7 +725,7 @@ public class GpuLabActivity extends Activity {
             LinearLayout line=rowBox();line.setGravity(Gravity.CENTER_VERTICAL);add(line,text(caption[k],12,SOFT,true),dp(44),-2,0);
             choices[k]=new TextView[labels[k].length];
             for(int j=0;j<labels[k].length;j++){
-                int row=k,col=j;TextView b=text(labels[k][j],12,INK,true);choices[k][j]=b;b.setGravity(Gravity.CENTER);
+                int row=k,col=j;TextView b=text(labels[k][j],12,0xff38534f,true);b.setBackground(rounded(0xffecf1ef,12));choices[k][j]=b;b.setGravity(Gravity.CENTER);
                 b.setOnClickListener(v->{getSharedPreferences(TideActivity.PREF,0).edit().putInt("choice"+row,col).apply();refreshTide();});
                 addM(line,b,0,dp(37),1,2,2,2,2);
             }
@@ -797,6 +798,7 @@ public class GpuLabActivity extends Activity {
         for (int i = 0; i < DURATIONS.length; i++) {
             final int index = i;
             TextView chip = text(DURATIONS[i] + " 秒", 12, INK, true);
+            chip.setBackground(rounded(0xffe9efe8, 12));
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(dp(4), 0, dp(4), 0);
             chip.setOnClickListener(v -> selectDuration(index));
@@ -804,11 +806,13 @@ public class GpuLabActivity extends Activity {
             durationChips[i] = chip;
         }
         customDurationChip = text("自定义", 12, INK, true);
+        customDurationChip.setBackground(rounded(0xffe9efe8, 12));
         customDurationChip.setGravity(Gravity.CENTER);
         customDurationChip.setPadding(dp(4), 0, dp(4), 0);
         customDurationChip.setOnClickListener(v -> showCustomDurationDialog());
         addM(controls, customDurationChip, dp(68), dp(32), 0, 6, 0, 0, 0);
         unlimitedDurationChip = text("永续", 12, INK, true);
+        unlimitedDurationChip.setBackground(rounded(0xffe9efe8, 12));
         unlimitedDurationChip.setGravity(Gravity.CENTER);
         unlimitedDurationChip.setPadding(dp(4), 0, dp(4), 0);
         unlimitedDurationChip.setOnClickListener(v -> {
@@ -865,6 +869,7 @@ public class GpuLabActivity extends Activity {
         add(first, text("精度", 11.5f, MUTED, true), -2, -2, 0);
         precisionChips[0] = kernelChip("FP32", 50);
         precisionChips[1] = kernelChip("mediump", 78);
+        for (TextView chip : precisionChips) chip.setBackground(rounded(0xffe8efe9, 10));
         for (int i = 0; i < precisionChips.length; i++) {
             final int index = i;
             precisionChips[i].setOnClickListener(v -> selectPrecision(index));
@@ -875,6 +880,7 @@ public class GpuLabActivity extends Activity {
         for (int i = 0; i < widthChips.length; i++) {
             final int index = i;
             widthChips[i] = kernelChip(widthLabels[i], 43);
+            widthChips[i].setBackground(rounded(0xffe8efe9, 10));
             widthChips[i].setOnClickListener(v -> selectWidth(index));
             addM(first, widthChips[i], dp(43), dp(30), 0, 4, 0, 0, 0);
         }
@@ -886,6 +892,7 @@ public class GpuLabActivity extends Activity {
         for (int i = 0; i < opChips.length; i++) {
             final int index = i;
             opChips[i] = kernelChip(opLabels[i], weights[i]);
+            opChips[i].setBackground(rounded(0xffe8efe9, 10));
             opChips[i].setOnClickListener(v -> selectOp(index));
             addM(second, opChips[i], dp(weights[i]), dp(30), 0, 5, 0, 0, 0);
         }
@@ -924,20 +931,17 @@ public class GpuLabActivity extends Activity {
     private void updateKernelChips() {
         for (int i = 0; i < precisionChips.length; i++) {
             boolean on = (i == 1) == kernelHalf;
-            precisionChips[i].setTextColor(on ? WHITE : INK);
-            precisionChips[i].setBackground(rounded(on ? DARK : 0xffe8efe9, 10));
+            Motion.tint(precisionChips[i], on ? DARK : 0xffe8efe9, on ? WHITE : INK);
             precisionChips[i].setAlpha(busy ? 0.55f : 1f);
         }
         for (int i = 0; i < widthChips.length; i++) {
             boolean on = WIDTHS[i] == kernelWidth;
-            widthChips[i].setTextColor(on ? WHITE : INK);
-            widthChips[i].setBackground(rounded(on ? DARK : 0xffe8efe9, 10));
+            Motion.tint(widthChips[i], on ? DARK : 0xffe8efe9, on ? WHITE : INK);
             widthChips[i].setAlpha(busy ? 0.55f : 1f);
         }
         for (int i = 0; i < opChips.length; i++) {
             boolean on = OPS[i].equals(kernelOp);
-            opChips[i].setTextColor(on ? WHITE : INK);
-            opChips[i].setBackground(rounded(on ? 0xff0d6a5d : 0xffe8efe9, 10));
+            Motion.tint(opChips[i], on ? 0xff0d6a5d : 0xffe8efe9, on ? WHITE : INK);
             opChips[i].setAlpha(busy ? 0.55f : 1f);
         }
         if (kernelSummary != null) {
@@ -1405,35 +1409,29 @@ public class GpuLabActivity extends Activity {
             stressStart.setEnabled(false);
         } else if (quick) {
             mainButton.setText("■  停止闪测");
-            mainButton.setBackground(rounded(0xfff2b58e, 15));
-            mainButton.setTextColor(0xff123c34);
+            Motion.tint(mainButton,0xfff2b58e,0xff123c34);
             mainButton.setAlpha(1f);
             mainButton.setEnabled(true);
             stressStart.setText("闪测中");
-            stressStart.setBackground(rounded(0xffa6c2b5, 14));
-            stressStart.setTextColor(0xffedf6ef);
+            Motion.tint(stressStart,0xffa6c2b5,0xffedf6ef);
             stressStart.setAlpha(0.7f);
             stressStart.setEnabled(false);
         } else if (stress) {
             mainButton.setText("■  停止烤机");
-            mainButton.setBackground(rounded(0xfff2b58e, 15));
-            mainButton.setTextColor(0xff123c34);
+            Motion.tint(mainButton,0xfff2b58e,0xff123c34);
             mainButton.setAlpha(1f);
             mainButton.setEnabled(true);
             stressStart.setText("■ 停止烤机");
-            stressStart.setBackground(rounded(CORAL, 14));
-            stressStart.setTextColor(0xfffffff5);
+            Motion.tint(stressStart,CORAL,0xfffffff5);
             stressStart.setAlpha(1f);
             stressStart.setEnabled(true);
         } else {
             mainButton.setText("▶  开始闪测");
-            mainButton.setBackground(rounded(ORANGE, 15));
-            mainButton.setTextColor(0xff153b33);
+            Motion.tint(mainButton,ORANGE,0xff153b33);
             mainButton.setAlpha(1f);
             mainButton.setEnabled(true);
             stressStart.setText("▶ 开始烤机");
-            stressStart.setBackground(rounded(DARK, 14));
-            stressStart.setTextColor(WHITE);
+            Motion.tint(stressStart,DARK,WHITE);
             stressStart.setAlpha(1f);
             stressStart.setEnabled(true);
         }
@@ -1448,19 +1446,16 @@ public class GpuLabActivity extends Activity {
         for (int i = 0; i < DURATIONS.length; i++) {
             boolean selected = DURATIONS[i] == stressDurationS;
             preset |= selected;
-            durationChips[i].setTextColor(selected ? WHITE : INK);
-            durationChips[i].setBackground(rounded(selected ? DARK : 0xffe9efe8, 12));
+            Motion.tint(durationChips[i], selected ? DARK : 0xffe9efe8, selected ? WHITE : INK);
         }
         if (customDurationChip != null) {
             boolean selected = stressDurationS > 0 && !preset;
             customDurationChip.setText(selected ? stressDurationS + " 秒" : "自定义");
-            customDurationChip.setTextColor(selected ? WHITE : INK);
-            customDurationChip.setBackground(rounded(selected ? DARK : 0xffe9efe8, 12));
+            Motion.tint(customDurationChip, selected ? DARK : 0xffe9efe8, selected ? WHITE : INK);
         }
         if (unlimitedDurationChip != null) {
             boolean selected = stressDurationS == 0;
-            unlimitedDurationChip.setTextColor(selected ? WHITE : INK);
-            unlimitedDurationChip.setBackground(rounded(selected ? DARK : 0xffe9efe8, 12));
+            Motion.tint(unlimitedDurationChip, selected ? DARK : 0xffe9efe8, selected ? WHITE : INK);
         }
     }
 

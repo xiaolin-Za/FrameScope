@@ -17,7 +17,7 @@ class Lab {
  LinearLayout card(LinearLayout parent){LinearLayout v=a.panel(WHITE);a.add(parent,v,parent==root?-1:0,-2,parent==root?0:1,6);return v;}
  void txt(LinearLayout p,String s,int size,boolean bold){a.add(p,a.txt(s,size,bold?INK:SOFT,bold),-1,-2,0,5);}
  LinearLayout row(LinearLayout p){LinearLayout v=a.box(false);a.add(p,v,-1,-2,0,0);return v;}
- void btn(LinearLayout p,String label,boolean primary,Runnable r){TextView t=a.button(label,primary?DARK:MINT,primary?-1:INK,v->r.run());boolean hor=p.getOrientation()==0;a.add(p,t,hor?0:-1,44,hor?1:0,4);}
+ TextView btn(LinearLayout p,String label,boolean primary,Runnable r){TextView t=a.button(label,primary?DARK:MINT,primary?-1:INK,v->r.run());boolean hor=p.getOrientation()==0;a.add(p,t,hor?0:-1,44,hor?1:0,4);return t;}
  void change(){if(FloatMeter.instance!=null)FloatMeter.instance.reconfigure();a.syncFloat();}
  void start(boolean rec){
   if(rec&&FloatMeter.instance!=null){FloatMeter.instance.record();home();return;}
@@ -26,6 +26,14 @@ class Lab {
  void choose(String title,String key,String[] desc,int[] values,int def){
   int active=0;for(int j=0;j<values.length;j++)if(values[j]==prefs.getInt(key,def))active=j;
   new AlertDialog.Builder(a).setTitle(title).setSingleChoiceItems(desc,active,(d,n)->{prefs.edit().putInt(key,values[n]).apply();change();d.dismiss();home();}).setNegativeButton("取消",null).show();
+ }
+ static final String[] SPEED_LABELS={"默认（沿用原速度）","0.5 秒","1 秒","1.5 秒","2 秒","3 秒","5 秒"};
+ static final int[] SPEED_VALUES={0,500,1000,1500,2000,3000,5000};
+ void chooseSpeed(boolean returnHome){
+  int active=0;int current=prefs.getInt("interval",0);for(int j=0;j<SPEED_VALUES.length;j++)if(SPEED_VALUES[j]==current)active=j;
+  new AlertDialog.Builder(a).setTitle("采样速度（概览、详情、悬浮窗与录制）").setSingleChoiceItems(SPEED_LABELS,active,(d,n)->{
+   prefs.edit().putInt("interval",SPEED_VALUES[n]).apply();change();d.dismiss();if(returnHome)home();else updateLabels();
+  }).setNegativeButton("取消",null).show();
  }
  void sizeDialog(){
   final int[] values={50,60,70,80,90,100,110,120,130,150,175,200,250};
@@ -87,12 +95,13 @@ class Lab {
    }
   }).show();
  }
-  TextView toggleMeter,toggleRecord;
+  TextView toggleMeter,toggleRecord,speedButton;
   void updateLabels(){
   if(warningRefresh!=null&&a.page==5)warningRefresh.run();
   if(!atHome||toggleMeter==null)return;
   toggleMeter.setText(FloatMeter.active?"关闭悬浮窗":"开启悬浮窗");
   toggleRecord.setText(FloatMeter.instance!=null&&FloatMeter.instance.file!=null?"结束并保存":"开始录制");
+  if(speedButton!=null)speedButton.setText("刷新速度     "+speed());
  }
  void home(){
   clear();atHome=true;LinearLayout head=card(root);LinearLayout bar=row(head);
@@ -118,7 +127,7 @@ class Lab {
   toggle(left,"hud_window","硬件悬浮栏","三环速览与展开面板；双击三环栏只收起它自己，不影响帧率椭圆");
   toggle(left,"fps_window","独立帧率椭圆","扁平的帧率小椭圆，只显示当前 FPS，可拖动；单击开始 / 结束录制（和长按面板同一份记录）");
   txt(right,"采样与外观",19,true);
-  btn(right,"刷新速度     "+speed(),true,()->choose("概览、详情、悬浮窗与录制","interval",new String[]{"默认（沿用原速度）","0.5 秒","1 秒","1.5 秒","2 秒","3 秒","5 秒"},new int[]{0,500,1000,1500,2000,3000,5000},0));
+  speedButton=btn(right,"刷新速度     "+speed(),true,()->chooseSpeed(true));
   txt(right,"默认悬浮窗约 1 秒、概览 1.5 秒。高速采样会增加耗电，系统忙时可能延迟。",13,false);
   LinearLayout r=row(right);
   btn(r,"大小  "+prefs.getInt("scale",100)+"%",false,this::customSize);
@@ -333,8 +342,8 @@ class Lab {
    if(Float.isFinite(s.v[8])&&(!Float.isFinite(peak)||peak<s.v[8]))peak=s.v[8];
    if(Float.isFinite(s.v[9])){power+=s.v[9];nw++;}
   }
-  Collections.sort(fps);int n=fps.size();double avg=sum/n,low=0;int bottom=(int)Math.ceil(n*.05);for(int i=0;i<bottom;i++)low+=fps.get(i);
-  String[] labels={"平均 FPS","最低 FPS","最高 FPS","最低 5% 均值","≥45 FPS 占比","方差 FPS²","电池峰温 °C","平均电池功率 W"};
+  Collections.sort(fps);int n=fps.size();double avg=sum/n,low=0;int bottom=(int)Math.ceil(n*.01);for(int i=0;i<bottom;i++)low+=fps.get(i);
+  String[] labels={"平均 FPS","最低 FPS","最高 FPS","最低 1% 均值","≥45 FPS 占比","方差 FPS²","电池峰温 °C","平均电池功率 W"};
   double[] numbers={avg,n>0?fps.get(0):Double.NaN,n>0?fps.get(n-1):Double.NaN,low/bottom,100.*above/n,Math.max(0,sq/n-avg*avg),peak,power/nw};
   for(int k=0;k<2;k++){LinearLayout r=row(top);for(int j=k*4;j<k*4+4;j++){LinearLayout col=a.box(true);col.setBackground(a.shape(j==0?MINT:BG,14));a.add(r,col,0,-2,1,3);txt(col,labels[j],13,false);txt(col,Sample.fmt(numbers[j],j==7?2:1)+(j==4&&n>0?"%":""),21,true);}}
   txt(top,"记录时长 "+duration(src.get(src.size()-1).time)+"    ·    有效帧率样本 "+n+" / "+rows.size()+"    ·    空缺不计入统计。滑动曲线查看同一时刻的读数。",13,false);

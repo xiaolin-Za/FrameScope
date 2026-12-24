@@ -1,4 +1,5 @@
 package local.calmpad;
+import android.animation.*;
 import android.app.*;
 import android.os.*;
 import android.content.*;
@@ -87,7 +88,7 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(40);
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(41);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -115,7 +116,14 @@ public class Main extends Activity {
    int tabWidth=small?0:widthDp<880?(k==5?84:50):widthDp<1100?(k==5?92:64):(k==5?98:k>=0&&(k<=3||k==6)?91:68);
    add(top,iconsBar[n],tabWidth,small?57:68,small?1:0,0);
   }
-  add(root,top,-1,-2,0,1);
+  tabHost=new FrameLayout(this);
+  monitorPill=new View(this);monitorPill.setBackground(shape(FloatMeter.active?0xff103e3b:0xffcfede1,21));
+  pagePill=new View(this);pagePill.setBackground(shape(0xff103e3b,21));
+  tabHost.addView(monitorPill,new FrameLayout.LayoutParams(0,0));
+  tabHost.addView(pagePill,new FrameLayout.LayoutParams(0,0));
+  tabHost.addView(top,new FrameLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+  top.addOnLayoutChangeListener((view,nl,nt,nr,nb,ol,ot,orr,ob)->view.post(()->{if(pillAnim==null||!pillAnim.isRunning())snapPills();}));
+  add(root,tabHost,-1,-2,0,1);
   body=box(false);side=box(true);main=box(true);
   mem=txt("",16,INK,true);detail=txt("",13,SOFT,false);actionsPanel();
   LinearLayout header=box(false);
@@ -144,7 +152,7 @@ public class Main extends Activity {
   list=new ListView(this);list.setDivider(null);list.setDividerHeight(d(6));list.setAdapter(adapter=new Rows());
   add(main,list,-1,0,1,4);pages=new FrameLayout(this);tasksPage();scenes=new ScrollView(this);scenes.addView(sceneRoot=box(true));
   board=new Board(this);pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);lab=new Lab(this);pages.addView(lab.scroll);hub=new FeatureHub(this);pages.addView(hub);keepAlivePage();add(root,pages,-1,0,1,0);go(0);
-  layout();setContentView(root);
+  layout();setContentView(root);Motion.install(this);
   search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){chosen.clear();filter();}public void afterTextChanged(Editable e){}});
   Shizuku.addBinderReceivedListenerSticky(arrived);Shizuku.addRequestPermissionResultListener(permit);Shizuku.addBinderDeadListener(died);
   connect(false);refresh();
@@ -156,7 +164,7 @@ public class Main extends Activity {
   add(body,main,wide?0:-1,wide?-1:0,1,4);
   add(body,scroll,wide?347:-1,wide?-1:Math.min(265,getResources().getConfiguration().screenHeightDp/3),0,3);
  }
- public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);layout();}
+ public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);layout();if(tabHost!=null)tabHost.postDelayed(this::snapPills,60);}
  void help(){report("使用说明","先启动 Shizuku 的 ADB 模式并授权，重启后通常需要重新启动服务。\n\n应用页支持按状态筛选、按占用或名称排序；全选只覆盖当前筛选内未保护的第三方应用。「保护」可把应用排除出清理、强停等破坏性批量操作，关键组件自动受保护。轻点应用多选，长按打开系统详情。点行内「保活」可为指定应用申请后台保活，新的「保活名单」筛选可直接查看；保活是逐应用的主动操作，不受「保护」标记阻止。\n\n「一键清理」会自动列出运行中且未保护的应用，确认后只请求释放内存（am kill），不强行停止，也不会动系统进程。\n\n限制后台通过系统 AppOps 持续生效，可能延迟通知。恢复限制只撤销本工具保存过的策略。卸载或清除帧迹数据前请先恢复。\n\n「后台保活」会为指定应用允许后台运行并加入系统电池优化（Doze）白名单。如果应用原本由帧迹「限制后台」，保活会替代这项限制；取消保活会移除帧迹添加的白名单、恢复后台策略，并保留可恢复的原限制记录。保活前系统已有的白名单不会被移除。荣耀的「应用启动管理」和厂商省电策略独立于这两项；可从保活确认框进入系统启动管理，进一步允许自启动和后台活动。没有 Root，无法保证应用永不被系统回收。\n\n「强制编译」在功能中心的应用与系统分组打开，也可从功能中心搜索。清单列出除输入法、桌面、共享 UID 等关键组件外的第三方应用，支持多选、「全选 / 清空」；受保护但非关键的应用也可以编译。确认后逐个执行 ART speed 编译，并跳到应用页显示进度。编译会影响后续启动速度，不清数据、不强停，但可能耗时、占用存储并发热，请保持供电。\n\n释放内存请求系统回收可安全结束的进程，系统可能保留重要进程。强停可能中断任务。清缓存只清理存储缓存，无法恢复。\n\n算力测试的一轮体检完成后会按五项实测生成「帧迹算力分」，并同时显示、保存「本次」和「最高」分数；原始成绩和算力分写入测试档案，重启应用仍可查看最近 20 条中的最近 4 条。算力分只用于一轮体检，烤机采用自定义内核和时长，不混入综合分。一轮体检目前仍执行五项；3D 渲染「潮汐环站」独立计分。稳定烤机可选 30 / 60 / 180 秒、自定义 5–3600 秒或永续模式；永续会持续运行到手动停止。\n\n进程页可按全部、应用、系统、受保护筛选，点击列头按进程、CPU、内存或 PID 排序。点击进程查看父子关系和同应用进程组；系统进程只读，强停整组前会再次确认。RSS 是驻留内存之和，共享页可能重复计算。");}
 
  void memory(){
@@ -249,7 +257,7 @@ public class Main extends Activity {
   else Collections.sort(shown,(x,y)->x.rss==y.rss?x.name.compareToIgnoreCase(y.name):Integer.compare(y.rss,x.rss));
   int running=0,limited=0,guarded=0,kept=0;for(Item i:all){if(i.rss>0)running++;if(i.blocked||pref.contains(i.key()))limited++;if(i.guard)guarded++;if(i.kept)kept++;}
   tabs[0].setText("全部 "+all.size());tabs[1].setText("运行中 "+running);tabs[2].setText("已限制 "+limited);tabs[3].setText("保护名单 "+guarded);tabs[4].setText("保活名单 "+kept);
-  for(int j=0;j<5;j++){tabs[j].setBackground(shape(j==tab?DARK:BG,12));tabs[j].setTextColor(j==tab?-1:INK);}
+  for(int j=0;j<5;j++)Motion.tint(tabs[j],j==tab?DARK:BG,j==tab?-1:INK);
   count.setText(all.isEmpty()&&!busy?"尚未读取到应用  ·  点刷新重试":"共 "+all.size()+" 个第三方应用   ·   当前 "+shown.size()+" 个");update();
  }
  final android.util.LruCache<String,Drawable> icons=new android.util.LruCache<>(60);
@@ -462,6 +470,62 @@ public class Main extends Activity {
  ScrollView scenes;
  LinearLayout taskPage,sceneRoot;
  int page;boolean live,probing;
+ FrameLayout tabHost;View pagePill,monitorPill;ValueAnimator pillAnim;int pillIndex=-1,pillL,pillT,pillW,pillH;
+ int tabIndexForPage(int p){
+  int target=p==0?0:p==1?1:p==2?2:p==3?3:p==5?5:(p==6||p==7)?6:-1;
+  for(int i=0;i<iconsBar.length;i++)if(iconsBar[i]!=null&&iconsBar[i].target==target)return i;
+  return -1;
+ }
+ void updateTabs(boolean animate){
+  for(TabIcon i:iconsBar)if(i!=null)i.animateActive(i.isActive(),animate);
+  int idx=tabIndexForPage(page);if(idx>=0)movePagePill(idx,animate);
+ }
+ void updateMonitorPill(boolean animate){
+  if(monitorPill==null)return;
+  int color=FloatMeter.active?0xff103e3b:0xffcfede1;
+  if(animate)Motion.tint(monitorPill,color,color);
+  else if(monitorPill.getBackground() instanceof GradientDrawable)((GradientDrawable)monitorPill.getBackground()).setColor(color);
+ }
+ void pillLayout(View pill,int l,int t,int w,int h){
+  FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)pill.getLayoutParams();
+  lp.width=w;lp.height=h;lp.leftMargin=l;lp.topMargin=t;pill.setLayoutParams(lp);
+ }
+ void setPagePill(int l,int t,int w,int h){
+  pillLayout(pagePill,l,t,w,h);pagePill.setTranslationX(0f);pagePill.setTranslationY(0f);pagePill.setScaleX(1f);pagePill.setScaleY(1f);pagePill.setAlpha(1f);
+  pillL=l;pillT=t;pillW=w;pillH=h;
+ }
+ void snapPills(){
+  if(pillIndex>=0&&iconsBar[pillIndex]!=null){
+   View tab=iconsBar[pillIndex];
+   if(tab.getWidth()>0)setPagePill(tab.getLeft()+d(2),tab.getTop()+tab.getHeight()/2-d(19),tab.getWidth()-d(4),d(38));
+  }
+  if(monitorPill!=null)for(TabIcon i:iconsBar)if(i!=null&&i.target==5&&i.getWidth()>0){
+   pillLayout(monitorPill,i.getLeft()+d(2),i.getTop()+i.getHeight()/2-d(19),i.getWidth()-d(4),d(38));break;
+  }
+ }
+ void movePagePill(int idx,boolean animate){
+  TabIcon tab=iconsBar[idx];if(tab==null||tab.getWidth()<=0){pillIndex=idx;return;}
+  int l=tab.getLeft()+d(2),t=tab.getTop()+tab.getHeight()/2-d(19),w=tab.getWidth()-d(4),h=d(38);
+  boolean had=pillIndex>=0&&pillW>0;int previous=pillIndex;
+  if(pillAnim!=null){ValueAnimator old=pillAnim;pillAnim=null;old.cancel();}
+  if(!animate||!had||previous==idx){setPagePill(l,t,w,h);pillIndex=idx;return;}
+  final int startL=pillL,startW=pillW,targetL=l,targetW=w;
+  pillIndex=idx;pillLayout(pagePill,l,t,w,h);pagePill.setPivotX(0f);pagePill.setPivotY(0f);
+  pagePill.setTranslationX(startL-l);pagePill.setTranslationY(0f);pagePill.setScaleX((float)startW/w);pagePill.setScaleY(1f);pagePill.setAlpha(1f);
+  ValueAnimator next=ValueAnimator.ofFloat(0f,1f);
+  next.setDuration(330);next.setInterpolator(new android.view.animation.OvershootInterpolator(1.15f));
+  next.addUpdateListener(a->{
+   float f=(Float)a.getAnimatedValue();
+   float dx=(startL-targetL)*(1f-f);
+   float sx=1f+(((float)startW/targetW)-1f)*(1f-f);
+   pagePill.setTranslationX(dx);pagePill.setScaleX(sx);
+   pillL=Math.round(targetL+dx);pillW=Math.round(targetW*sx);
+  });
+  next.addListener(new AnimatorListenerAdapter(){
+   @Override public void onAnimationEnd(Animator animation){if(pillAnim==next){pillAnim=null;snapPills();}}
+  });
+  pillAnim=next;next.start();
+ }
  TextView taskCount;
  LinearLayout panel(int bg){
   LinearLayout x=box(true);x.setBackground(shape(bg,19));x.setPadding(d(16),d(13),d(16),d(13));return x;
@@ -487,7 +551,11 @@ public class Main extends Activity {
    Toast.makeText(this,rec?"正在录制；长按悬浮条或单击帧率浮标可停止":"轻点展开 / 收起，长按悬浮条录制；帧率浮标可拖动、单击录制",Toast.LENGTH_SHORT).show();
    status.postDelayed(this::syncFloat,400);
  }
- void syncFloat(){if(floatButton!=null)floatButton.setText(FloatMeter.active?"关闭悬浮窗":"开启悬浮窗");for(TabIcon i:iconsBar)if(i!=null)i.invalidate();}
+ void syncFloat(){
+  if(floatButton!=null)floatButton.setText(FloatMeter.active?"关闭悬浮窗":"开启悬浮窗");
+  for(TabIcon i:iconsBar)if(i!=null)i.animateActive(i.isActive(),true);
+  updateMonitorPill(true);
+ }
  void spotlight(LinearLayout parent){
   LinearLayout strip=box(false);strip.setPadding(d(20),d(15),d(17),d(15));
   GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xffcfeee3,0xffebf3dd,0xffffe9dc});bg.setCornerRadius(d(26));strip.setBackground(bg);
@@ -694,7 +762,7 @@ public class Main extends Activity {
   int appCount=0,systemCount=0,guardCount=0;
   for(Proc p:procs){Item i=owners.get(p.uid);if(i==null)systemCount++;else{appCount++;if(i.guard)guardCount++;}}
   procTabs[0].setText("全部 "+procs.size());procTabs[1].setText("应用 "+appCount);procTabs[2].setText("系统 "+systemCount);procTabs[3].setText("保护 "+guardCount);
-  for(int j=0;j<4;j++){procTabs[j].setBackground(shape(j==procTab?DARK:BG,12));procTabs[j].setTextColor(j==procTab?-1:INK);}
+  for(int j=0;j<4;j++)Motion.tint(procTabs[j],j==procTab?DARK:BG,j==procTab?-1:INK);
   if(api==null)taskCount.setText("请先连接 Shizuku，再点刷新");
   else if(procs.isEmpty())taskCount.setText("尚未读取到进程，点刷新重试");
   else taskCount.setText("共 "+procs.size()+" 个进程   ·   当前 "+visible.size()+" 个");
@@ -759,14 +827,15 @@ public class Main extends Activity {
   }catch(Exception e){toast("未找到可启动的 Scene");}
  }
  void settings(){
-  String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","打开 Scene","操作记录","使用说明"};
- new AlertDialog.Builder(this).setTitle("帧迹  3.9.7").setItems(menu,(dialog,n)->{
-   switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:launchScene();break;case 3:report("操作记录",pref.getString("log","暂无记录"));break;case 4:help();break;}
+  String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),"打开 Scene","操作记录","使用说明"};
+ new AlertDialog.Builder(this).setTitle("帧迹  3.9.8").setItems(menu,(dialog,n)->{
+   switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:launchScene();break;case 4:report("操作记录",pref.getString("log","暂无记录"));break;case 5:help();break;}
   }).show();
  }
  void go(int n){
-  page=n;for(int j=0;j<pages.getChildCount();j++)pages.getChildAt(j).setVisibility((j<4?j:j+1)==n?View.VISIBLE:View.GONE);
-  for(TabIcon i:iconsBar)if(i!=null)i.invalidate();
+  int old=page;page=n;
+  for(int j=0;j<pages.getChildCount();j++)pages.getChildAt(j).setVisibility((j<4?j:j+1)==n?View.VISIBLE:View.GONE);
+  updateTabs(old!=n);
   if(n==5)lab.home();else if(n==0)board.update();else if(n==1)memory();else if(n==2)loadProc();else if(n==3)sceneList();else if(n==6&&hub!=null)hub.scrollTo(0,0);else if(n==7)renderKeepPage();
  }
  protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(req==91&&res==RESULT_OK&&data!=null&&data.getData()!=null)lab.export(data.getData());}
