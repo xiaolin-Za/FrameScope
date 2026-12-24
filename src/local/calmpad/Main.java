@@ -80,7 +80,10 @@ public class Main extends Activity {
  }
  public void onCreate(Bundle b){
   super.onCreate(b);pref=getSharedPreferences("rules",0);
- args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(26);
+  if(!pref.getBoolean("hud_three_ring_v2",false)){
+   pref.edit().putBoolean("compact",true).putBoolean("fps_window",true).putInt("scale",80).remove("fps_scale").putBoolean("hud_three_ring_v2",true).apply();
+  }
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(29);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -490,7 +493,10 @@ public class Main extends Activity {
     waitingOverlay=true;try{startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}catch(Exception e){waitingOverlay=false;toast("请在设置里搜索悬浮窗");}
    }).setNegativeButton("取消",null).show();return;
   }
-  FloatMeter.remote=api;startForegroundService(new Intent(this,FloatMeter.class).setAction(requestRecording?"record":"show"));requestRecording=false;status.postDelayed(this::syncFloat,400);
+   boolean rec=requestRecording;
+   FloatMeter.remote=api;startForegroundService(new Intent(this,FloatMeter.class).setAction(rec?"record":"show"));requestRecording=false;
+   Toast.makeText(this,rec?"正在录制；长按悬浮条或单击帧率椭圆可停止":"轻点展开 / 收起，长按悬浮条录制；帧率椭圆可拖动、单击录制",Toast.LENGTH_SHORT).show();
+   status.postDelayed(this::syncFloat,400);
  }
  void syncFloat(){if(floatButton!=null)floatButton.setText(FloatMeter.active?"关闭悬浮窗":"开启悬浮窗");for(TabIcon i:iconsBar)if(i!=null)i.invalidate();}
  void spotlight(LinearLayout parent){
@@ -844,7 +850,7 @@ public class Main extends Activity {
  }
  void settings(){
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","打开 Scene","操作记录","使用说明"};
- new AlertDialog.Builder(this).setTitle("帧迹  3.8.4").setItems(menu,(dialog,n)->{
+ new AlertDialog.Builder(this).setTitle("帧迹  3.8.6").setItems(menu,(dialog,n)->{
    switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:launchScene();break;case 3:report("操作记录",pref.getString("log","暂无记录"));break;case 4:help();break;}
   }).show();
  }

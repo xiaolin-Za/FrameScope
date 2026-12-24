@@ -63,8 +63,8 @@ class Lab {
    }
   }).show();
  }
- TextView toggleMeter,toggleRecord;
- void updateLabels(){
+  TextView toggleMeter,toggleRecord;
+  void updateLabels(){
   if(warningRefresh!=null&&a.page==5)warningRefresh.run();
   if(!atHome||toggleMeter==null)return;
   toggleMeter.setText(FloatMeter.active?"关闭悬浮窗":"开启悬浮窗");
@@ -77,11 +77,11 @@ class Lab {
   btn(bar,FloatMeter.active?"关闭悬浮窗":"开启悬浮窗",true,()->start(false));
   btn(bar,rec?"结束并保存":"开始录制",false,()->start(true));
   btn(bar,"历史记录",false,this::records);toggleMeter=(TextView)bar.getChildAt(1);toggleRecord=(TextView)bar.getChildAt(2);
-  txt(head,"拖动调整位置，轻点折叠。录制会在本机保存前台应用包名和性能数据。锁屏暂停采样，关闭悬浮窗自动保存。",13,false);
+  txt(head,"拖动调整位置，松手靠近左右边缘会自动贴边；轻点面板或迷你条折叠 / 展开，长按悬浮条开始或结束录制，双击主摘要可关闭。帧率椭圆可拖动，单击开始或结束录制，也可在工作台关闭它。录制会在本机保存前台应用包名和性能数据；锁屏暂停采样，关闭悬浮窗自动保存。",13,false);
   LinearLayout body=a.getResources().getConfiguration().screenWidthDp>=780?row(root):root;
   LinearLayout left=card(body),right=card(body);
   txt(left,"悬浮窗",19,true);LinearLayout presets=row(left);
-  btn(presets,"负载",false,()->preset(Sample.DEFAULT,false));btn(presets,"迷你",false,()->preset(262,true));btn(presets,"温度",false,()->preset(448L|(1L<<33),false));btn(presets,"帧率",false,()->preset(1|4096|2048,false));
+  btn(presets,"负载",false,()->preset(Sample.DEFAULT,false));btn(presets,"迷你条",false,()->{prefs.edit().putBoolean("compact",true).apply();change();home();});btn(presets,"温度",false,()->preset(448L|(1L<<33),false));btn(presets,"帧率",false,()->preset(1|4096|2048,false));
   long mask=prefs.getLong("fields",Sample.DEFAULT);
   ArrayList<String> list=new ArrayList<>();for(int j=0;j<Sample.titles.length;j++)if((mask&(1L<<j))!=0)list.add(Sample.titles[j]);
   txt(left,android.text.TextUtils.join("  ·  ",list),14,false);
@@ -90,7 +90,8 @@ class Lab {
   btn(extras,"主曲线 · "+Sample.titles[primary],false,()->primary(mask));btn(extras,"我的监视器",false,this::layouts);
   toggle(left,"process","进程排行","显示占用 CPU 最高的三个进程");
   toggle(left,"thread","前台线程","按 CPU 排序，部分应用不开放线程数据");
-  toggle(left,"compact","迷你条","最多显示前三项，轻点可展开监测面板");
+  toggle(left,"compact","Scene 风三环摘要","CPU / GPU / BAT 三只大圆环 + 右侧功耗 W；帧率在独立椭圆；轻点展开完整面板");
+  toggle(left,"fps_window","Scene 风帧率椭圆","扁平的帧率小椭圆，只显示当前 FPS，可拖动；单击开始 / 结束录制（和长按面板同一份记录）");
   txt(right,"采样与外观",19,true);
   btn(right,"刷新速度     "+speed(),true,()->choose("概览、详情、悬浮窗与录制","interval",new String[]{"默认（沿用原速度）","0.5 秒","1 秒","1.5 秒","2 秒","3 秒","5 秒"},new int[]{0,500,1000,1500,2000,3000,5000},0));
   txt(right,"默认悬浮窗约 1 秒、概览 1.5 秒、详情 2 秒。高速采样会增加耗电，系统忙时可能延迟。",13,false);
