@@ -19,6 +19,8 @@ import rikka.shizuku.Shizuku;
 public class Main extends Activity {
  static volatile Main ui;
  boolean previousActive;
+ boolean updateChecking;
+ static final long UPDATE_CHECK_INTERVAL_MS=24L*60*60*1000;
  final Runnable follow=new Runnable(){public void run(){if(!live||isDestroyed())return;lab.updateLabels();if(previousActive!=FloatMeter.active){previousActive=FloatMeter.active;syncFloat();}status.postDelayed(this,750);}};
  Lab lab;boolean requestRecording;
  static final int DARK=0xff09685e,INK=0xff193b38,SOFT=0xff526760,MINT=0xffcce9dd,BG=0xfff0f2ed,WHITE=0xfffdfefb;
@@ -90,7 +92,7 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(56);
+ args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(58);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -273,7 +275,7 @@ public class Main extends Activity {
    Drawable small=new BitmapDrawable(getResources(),b);icons.put(p,small);return small;
   }catch(Exception e){return null;}
  }
- protected void onResume(){super.onResume();live=true;status.removeCallbacks(follow);status.post(follow);syncFloat();if(lab!=null)lab.resumeBatteryLive();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);}
+ protected void onResume(){super.onResume();live=true;autoCheckUpdates();status.removeCallbacks(follow);status.post(follow);syncFloat();if(lab!=null)lab.resumeBatteryLive();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);}
  class Rows extends BaseAdapter {
   public int getCount(){return shown.size();}
   public Item getItem(int n){return shown.get(n);}
@@ -836,10 +838,58 @@ public class Main extends Activity {
    startActivity(i);
   }catch(Exception e){toast("未找到可启动的 Scene");}
  }
+ void autoCheckUpdates(){
+  if(updateChecking||!pref.getBoolean("auto_update_check",true))return;
+  long now=System.currentTimeMillis(),last=pref.getLong("update_last_check_at",0);
+  if(last>0&&now>=last&&now-last<UPDATE_CHECK_INTERVAL_MS)return;
+  checkUpdates(false);
+ }
+ void toggleAutoUpdate(){
+  boolean on=!pref.getBoolean("auto_update_check",true);
+  pref.edit().putBoolean("auto_update_check",on).apply();
+  toast(on?"已开启每 24 小时自动检查更新":"已关闭自动检查更新");
+ }
+ void checkUpdates(boolean manual){
+  if(updateChecking){if(manual)toast("正在检查更新…");return;}
+  updateChecking=true;if(manual)toast("正在检查更新…");
+  final long attempt=System.currentTimeMillis();
+  new Thread(()->{
+   UpdateChecker.Info found=null;String error=null;
+   try{found=UpdateChecker.fetch(Main.this);}catch(Throwable t){error=t.getMessage();if(error==null||error.isEmpty())error=t.toString();}
+   final UpdateChecker.Info info=found;final String failure=error;
+   runOnUiThread(()->{
+    updateChecking=false;if(isDestroyed())return;
+    pref.edit().putLong("update_last_check_at",attempt).apply();
+    if(failure!=null){if(manual)report("检查更新失败",failure+"\n\n请检查网络连接后重试。");return;}
+    if(!info.newer()){if(manual)toast("已是最新版本  "+info.version);return;}
+    if(!manual&&info.tag.equals(pref.getString("update_skipped_tag","")))return;
+    String size=info.apkSize>0?String.format(Locale.US,"%.1f MB",info.apkSize/1048576.0):"";
+    StringBuilder body=new StringBuilder("当前版本  "+info.currentVersion+"\n最新版本  "+info.version);
+    if(!size.isEmpty())body.append("  ·  ").append(size);
+    String notes=info.notes.replace("\r","").trim();
+    if(notes.length()>1500)notes=notes.substring(0,1500)+"…";
+    if(!notes.isEmpty())body.append("\n\n").append(notes);
+    AlertDialog.Builder d=new AlertDialog.Builder(this)
+     .setTitle("发现新版本  "+info.version).setMessage(body.toString())
+     .setPositiveButton(info.apkUrl.isEmpty()?"打开发布页":"下载 APK",(x,y)->openUpdateLink(info.apkUrl.isEmpty()?info.releaseUrl:info.apkUrl))
+     .setNeutralButton("查看发布页",(x,y)->openUpdateLink(info.releaseUrl));
+    if(manual)d.setNegativeButton("关闭",null);
+    else d.setNegativeButton("稍后",(x,y)->pref.edit().putString("update_skipped_tag",info.tag).apply());
+    d.show();
+   });
+  },"framescope-update-check").start();
+ }
+ void openUpdateLink(String url){
+  try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
+  catch(Exception e){toast("无法打开浏览器："+e.getMessage());}
+ }
  void settings(){
-  String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),"打开 Scene","操作记录","使用说明"};
- new AlertDialog.Builder(this).setTitle("帧迹  4.4.1").setItems(menu,(dialog,n)->{
-   switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:launchScene();break;case 4:report("操作记录",pref.getString("log","暂无记录"));break;case 5:help();break;}
+  String current=UpdateChecker.installedVersion(this);
+  String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),
+   "自动检查更新    "+(pref.getBoolean("auto_update_check",true)?"已开启 · 每 24 小时":"已关闭"),
+   "检查更新    当前 "+current,"打开 Scene","操作记录","使用说明"};
+ new AlertDialog.Builder(this).setTitle("帧迹  "+current).setItems(menu,(dialog,n)->{
+   switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:toggleAutoUpdate();break;case 4:checkUpdates(true);break;case 5:launchScene();break;case 6:report("操作记录",pref.getString("log","暂无记录"));break;case 7:help();break;}
   }).show();
  }
 void go(int n){

@@ -1,4 +1,8 @@
-# 帧迹 4.4.1
+# 帧迹 4.6.0
+
+USB 远测（开发预览）：Windows 主机可通过 USB ADB 无安装只读采集另一台 Android 设备，或通过 `adb forward` + 随机配对码连接安装了帧迹受测端代理的设备。功能中心新增「跨设备远测 → USB 远测 / 远测主机」；Android 主机通过 USB 网络共享连接另一台手机的受测端代理。远程指标包含 FPS、1% Low（当前窗口近似）、平均/P95/P99 帧时、帧间隔抖动、CPU/GPU 负载、可用内存、CPU/GPU/电池温度、电池端净功率、电量、前台应用 RSS、后台应用进程数/占用前三、电源状态；Windows 主机支持整宽纵向滚动图表、图表显隐开关、鼠标悬停历史状态与规则化分析。受测端代理仅经本机 Shizuku 只读采样，不写系统设置；协议使用随机六位配对码，明文 TCP 仅用于 USB/本机 adb 转发，不用于公网。Windows 主机源码、构建脚本与说明见 [remote-host/README.md](remote-host/README.md)。真实游戏帧率准确性、不同厂商兼容性和两台实体 Android 的 USB 网络共享实机连接尚未验证；当前 Android 主机只在同设备回环连接下实测，Windows 主机的两种受测端模式已通过实机采集验证。
+
+联网更新检查：应用新增 `INTERNET` 权限，只访问公开的 GitHub Releases API `https://api.github.com/repos/xiaolin-Za/FrameScope/releases/latest`，不发送设备信息或使用数据。设置里新增「自动检查更新 已开启 · 每 24 小时 / 已关闭」「检查更新 当前版本」；自动检查最多每 24 小时一次，只会在发现比已安装 `versionName` 更高的正式版时弹窗，同一版本点「稍后」后不再自动提醒，手动检查仍会显示。新版本弹窗展示版本号、APK 大小和 Release 更新说明；「下载 APK」用系统浏览器打开 GitHub 官方 release asset，「查看发布页」打开正式 Release 页面。网络失败时自动检查静默，手动检查会明确提示失败。更新检查不下载或安装未知来源应用，不引入第三方更新 SDK。
 
 修复 4.3.0 起一次版本号写入时把 `AndroidManifest.xml` 的应用标签误编码成乱码的问题：桌面名称恢复为「帧迹」，并新增构建后 `aapt2 dump badging` 标签核对。
 
@@ -44,7 +48,7 @@
 
 # 帧迹 3.8.9
 
-适配荣耀 MagicPad 3 Pro（YLP-W00，Android 17，MagicOS 11），仅管理主用户 0。独立编写，未复用 Scene 代码。无联网权限，不开机自启，不定时强停。仅在主动开启悬浮窗时进行跨应用采样。Shizuku 客户端依赖为 dev.rikka.shizuku 的 api、provider、shared、aidl 13.1.5，随附 MIT 许可。原项目 https://github.com/RikkaApps/Shizuku-API
+适配荣耀 MagicPad 3 Pro（YLP-W00，Android 17，MagicOS 11），仅管理主用户 0。独立编写，未复用 Scene 代码。4.5.0 起仅更新检查访问 GitHub Releases 公开 API（无账号、不上传设备或统计信息）；此前版本无联网权限。不开机自启，不定时强停。仅在主动开启悬浮窗时进行跨应用采样。Shizuku 客户端依赖为 dev.rikka.shizuku 的 api、provider、shared、aidl 13.1.5，随附 MIT 许可。原项目 https://github.com/RikkaApps/Shizuku-API
 
 ## 3.8.9：半透明底色，前景固定 100% 不透明
 

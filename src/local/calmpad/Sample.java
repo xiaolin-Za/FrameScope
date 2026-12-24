@@ -12,7 +12,7 @@ final class Sample {
  static int interval(SharedPreferences p,int def){return p.getInt("interval",0)>0?p.getInt("interval",0):def;}
  static String fmt(double n,int digits){return Double.isFinite(n)?String.format(Locale.US,"%."+digits+"f",n):"—";}
  static String value(int i,float v){if(i==9&&Float.isFinite(v)&&Math.abs(v)<0.005f)return "<0.01W";return !Float.isFinite(v)?"—":i==13?(v>0?"已接入":"未接入"):fmt(v,i==3||i==9||i==14||i==31?2:i==0||i==12||i>=6&&i<=8||i>=33?1:0)+units[i];}
- long time;String app="",process="",thread="";float[] v=new float[titles.length];
+  long time;String app="",process="",thread="";float[] v=new float[titles.length];float p95Ms=Float.NaN,p99Ms=Float.NaN,low1Fps=Float.NaN,jitterMs=Float.NaN;int frameCount=0;
  Sample(){Arrays.fill(v,Float.NaN);}
  String csv(){StringBuilder b=new StringBuilder().append(time).append(",").append(app);for(float x:v){b.append(',');if(Float.isFinite(x))b.append(x);}return b.toString();}
  static Sample read(String row){String[] q=row.split(",",-1);if(q.length!=titles.length+2)return null;Sample s=new Sample();s.time=Long.parseLong(q[0]);s.app=q[1];for(int i=0;i<s.v.length;i++)if(!q[i+2].isEmpty())s.v[i]=Float.parseFloat(q[i+2]);return s;}
@@ -33,7 +33,12 @@ final class Sample {
   Reader(Context ctx){c=ctx;}
   Sample take(IBridge api,boolean procs,boolean th,boolean fps)throws Exception{
    Sample s=new Sample();float[] v=s.v;
-   if(fps||th){String[] head=api.call(14,"",0).split("\n");if(head.length>1)s.app=head[1];try{v[0]=Float.parseFloat(head[0]);if(v[0]>0)v[12]=1000f/v[0];}catch(Exception ignored){}}
+    if(fps||th){
+     String[] head=api.call(14,"",0).split("\n");if(head.length>1)s.app=head[1];
+     try{v[0]=Float.parseFloat(head[0]);if(v[0]>0)v[12]=1000f/v[0];}catch(Exception ignored){}
+     if(head.length>4)try{s.p95Ms=Float.parseFloat(head[2]);s.p99Ms=Float.parseFloat(head[3]);s.frameCount=Integer.parseInt(head[4]);}catch(Exception ignored){}
+     if(head.length>6)try{s.low1Fps=Float.parseFloat(head[5]);s.jitterMs=Float.parseFloat(head[6]);}catch(Exception ignored){}
+    }
    String[] raw=api.call(procs?13:15,"",0).split("===\n",2);
    if(procs&&raw.length>1)s.process=proc.top(raw[1]);
    if(th&&!s.app.isEmpty()){if(!last.equals(s.app))threads=new Rank();last=s.app;s.thread=threads.top(api.call(16,s.app,0));}

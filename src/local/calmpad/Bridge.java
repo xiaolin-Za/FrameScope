@@ -56,11 +56,14 @@ public final class Bridge extends IBridge.Stub {
   return now.equals(target)||(action==25&&now.matches("default|allow"))?"OK":"请核对系统策略";
  }
  static String activeApp="",layer="",layerApp="";static long layerAt;
- static String frames(){
-  activeApp="";
+ static final class FrameStats{
+  double fps=Double.NaN,p95Ms=Double.NaN,p99Ms=Double.NaN,low1Fps=Double.NaN,jitterMs=Double.NaN;int frames=0;
+ }
+ static FrameStats frameStats(){
+  FrameStats out=new FrameStats();activeApp="";
   try{
    Matcher focus=Pattern.compile("mCurrentFocus=Window\\{[^\\n]*? u0 ([\\w.]+)/").matcher(exec("dumpsys","window","displays"));
-   if(!focus.find())return "-";
+   if(!focus.find())return out;
    String pkg=activeApp=focus.group(1);
    String best="";int rank=0;
    if(pkg.equals(layerApp)&&System.nanoTime()-layerAt<3000000000L){best=layer;rank=1;}else for(String row:exec("dumpsys","SurfaceFlinger","--list").split("\n")){
@@ -71,19 +74,39 @@ public final class Bridge extends IBridge.Stub {
     int score=name.contains("SurfaceView")?(name.contains("BLAST")?4:3):name.startsWith("VRI-")?2:0;
     if(score>rank&&name.length()<300){rank=score;best=name;}
    }
-   if(rank==0)return "-";if(rank>1){layer=best;layerApp=pkg;layerAt=System.nanoTime();}
+   if(rank==0)return out;if(rank>1){layer=best;layerApp=pkg;layerAt=System.nanoTime();}
    String rows=exec("dumpsys","SurfaceFlinger","--latency",best);
-   long now=System.nanoTime(),first=Long.MAX_VALUE,last=0;int n=0;
+   long now=System.nanoTime(),first=Long.MAX_VALUE,last=0;int n=0;ArrayList<Long> stamps=new ArrayList<>();
    for(String row:rows.split("\n")){
     String[] token=row.trim().split("\\s+");if(token.length!=3)continue;
     long t=Long.parseLong(token[1]);
     if(t<=0||t>now||now-t>1100000000L)continue;
-    first=Math.min(first,t);last=Math.max(last,t);n++;
+    first=Math.min(first,t);last=Math.max(last,t);n++;stamps.add(t);
    }
-   if(n<2||last-first<150000000||now-last>500000000)return "-";
+   if(n<2||last-first<150000000||now-last>500000000)return out;
    double fps=(n-1)*1e9/(last-first);
-   return fps<=300?String.format(Locale.US,"%.2f",fps):"-";
-  }catch(Exception ignored){return "-";}
+   if(!(fps>0&&fps<=300))return out;
+   Collections.sort(stamps);
+   double[] intervals=new double[stamps.size()-1];
+   for(int i=1;i<stamps.size();i++)intervals[i-1]=(stamps.get(i)-stamps.get(i-1))/1e6;
+   Arrays.sort(intervals);
+   out.fps=fps;out.frames=stamps.size();
+   out.p95Ms=percentile(intervals,.95);out.p99Ms=percentile(intervals,.99);
+   if(out.p99Ms>0)out.low1Fps=1000d/out.p99Ms;
+   double mean=0;for(double v:intervals)mean+=v;mean/=intervals.length;
+   double variance=0;for(double v:intervals){double d=v-mean;variance+=d*d;}
+   out.jitterMs=Math.sqrt(variance/Math.max(1,intervals.length));
+   return out;
+  }catch(Exception ignored){return out;}
+ }
+ static double percentile(double[] sorted,double q){
+  if(sorted.length==0)return Double.NaN;
+  int idx=Math.min(sorted.length-1,Math.max(0,(int)Math.ceil(sorted.length*q)-1));
+  return sorted[idx];
+ }
+ static String frames(){
+  FrameStats s=frameStats();
+  return Double.isFinite(s.fps)?String.format(Locale.US,"%.2f",s.fps):"-";
  }
 
 
@@ -132,7 +155,15 @@ public final class Bridge extends IBridge.Stub {
  public synchronized String call(int action,String pkg,int uid){
   try{
    if(android.os.Process.myUid()!=2000)return "仅支持 ADB 模式";
-   if(action==14){String fps=frames();return fps+"\n"+activeApp;}
+    if(action==14){
+     FrameStats fs=frameStats();
+     String f=Double.isFinite(fs.fps)?String.format(Locale.US,"%.2f",fs.fps):"-";
+     String p95=Double.isFinite(fs.p95Ms)?String.format(Locale.US,"%.2f",fs.p95Ms):"-";
+     String p99=Double.isFinite(fs.p99Ms)?String.format(Locale.US,"%.2f",fs.p99Ms):"-";
+     String low=Double.isFinite(fs.low1Fps)?String.format(Locale.US,"%.2f",fs.low1Fps):"-";
+     String jitter=Double.isFinite(fs.jitterMs)?String.format(Locale.US,"%.3f",fs.jitterMs):"-";
+     return f+"\n"+activeApp+"\n"+p95+"\n"+p99+"\n"+fs.frames+"\n"+low+"\n"+jitter;
+    }
    if(action==15)return deviceSnapshot(false);
    if(action==16){
     if(!pkg.matches("[a-zA-Z][a-zA-Z0-9_.]+")||!pkg.equals(activeApp))return "";
@@ -182,7 +213,5 @@ public final class Bridge extends IBridge.Stub {
   }catch(Exception e){return "操作未确认，请刷新检查";}
  }
 }
-
-
 
 
