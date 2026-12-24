@@ -79,30 +79,33 @@ public class Main extends Activity {
  }
  public void onCreate(Bundle b){
   super.onCreate(b);pref=getSharedPreferences("rules",0);
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(16);
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(17);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
   LinearLayout top=box(false);status=button("连接 Shizuku",DARK,-1,v->connect(true));
-  String[] labels={"概览","应用","进程","方案","详细监测","监测","设置","记录"};
-  boolean small=getResources().getConfiguration().screenWidthDp<650;
+  String[] labels={"功能","概览","应用","进程","方案","详细监测","监测","设置","记录"};
+  int[] targets={6,0,1,2,3,4,5,-1,-2};
+  int widthDp=getResources().getConfiguration().screenWidthDp;
+  boolean small=widthDp<650;
   if(!small){
    ImageView logo=new ImageView(this);logo.setImageResource(getApplicationInfo().icon);logo.setBackground(shape(DARK,12));logo.setClipToOutline(true);
    add(top,logo,38,38,0,7);add(top,txt("帧迹",24,INK,true),getResources().getConfiguration().screenWidthDp>880?115:60,50,0,3);
   }
-  for(int n=0;n<8;n++){
-   int k=n;
-   if(n==4&&!small){
+  for(int n=0;n<labels.length;n++){
+   int k=targets[n];
+   if(k==4&&!small){
     add(top,new View(this),0,1,1,0);
-    if(getResources().getConfiguration().screenWidthDp>=1060){
+    if(widthDp>=1100){
      TextView ignite=button("算力测试",0xffffaa63,0xff143b33,v->{GpuLabActivity.bridge=api;startActivity(new Intent(Main.this,GpuLabActivity.class));});
      ignite.setContentDescription("打开算力测试");
      ignite.setElevation(d(2));
      add(top,ignite,104,44,0,5);
     }
    }
-   iconsBar[n]=new TabIcon(this,n,labels[n]);iconsBar[n].setOnClickListener(v->{if(k<=5)go(k);else if(k==7){go(5);lab.records();}else settings();});
-   add(top,iconsBar[n],small?0:n<4?(getResources().getConfiguration().screenWidthDp>880?91:64):n==5?98:68,small?57:68,small?1:0,0);
+   iconsBar[n]=new TabIcon(this,n,labels[n],k);iconsBar[n].setOnClickListener(v->{if(k>=0)go(k);else if(k==-2){go(5);lab.records();}else settings();});
+   int tabWidth=small?0:widthDp<880?(k==5?84:50):widthDp<1100?(k==5?92:64):(k==5?98:k>=0&&(k<=3||k==6)?91:68);
+   add(top,iconsBar[n],tabWidth,small?57:68,small?1:0,0);
   }
   add(root,top,-1,-2,0,1);
   body=box(false);side=box(true);main=box(true);
@@ -121,7 +124,7 @@ public class Main extends Activity {
   add(main,bar,-1,-2,0,0);
   list=new ListView(this);list.setDivider(null);list.setDividerHeight(d(6));list.setAdapter(adapter=new Rows());
   add(main,list,-1,0,1,4);pages=new FrameLayout(this);dashboard();tasksPage();scenes=new ScrollView(this);scenes.addView(sceneRoot=box(true));
-  board=new Board(this);pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);pages.addView(overview);lab=new Lab(this);pages.addView(lab.scroll);add(root,pages,-1,0,1,0);go(0);
+  board=new Board(this);pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);pages.addView(overview);lab=new Lab(this);pages.addView(lab.scroll);hub=new FeatureHub(this);pages.addView(hub);add(root,pages,-1,0,1,0);go(0);
   layout();setContentView(root);
   search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){chosen.clear();filter();}public void afterTextChanged(Editable e){}});
   Shizuku.addBinderReceivedListenerSticky(arrived);Shizuku.addRequestPermissionResultListener(permit);Shizuku.addBinderDeadListener(died);
@@ -315,7 +318,7 @@ public class Main extends Activity {
   }
   FloatMeter.remote=api;startForegroundService(new Intent(this,FloatMeter.class).setAction(requestRecording?"record":"show"));requestRecording=false;status.postDelayed(this::syncFloat,400);
  }
- void syncFloat(){if(floatButton!=null)floatButton.setText(FloatMeter.active?"关闭悬浮窗":"开启悬浮窗");iconsBar[5].invalidate();}
+ void syncFloat(){if(floatButton!=null)floatButton.setText(FloatMeter.active?"关闭悬浮窗":"开启悬浮窗");for(TabIcon i:iconsBar)if(i!=null)i.invalidate();}
  void spotlight(LinearLayout parent){
   LinearLayout strip=box(false);strip.setPadding(d(20),d(15),d(17),d(15));
   GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xffcfeee3,0xffebf3dd,0xffffe9dc});bg.setCornerRadius(d(26));strip.setBackground(bg);
@@ -532,7 +535,7 @@ public class Main extends Activity {
   }
  }
 
- Board board;TabIcon[] iconsBar=new TabIcon[8];
+ Board board;FeatureHub hub;TabIcon[] iconsBar=new TabIcon[9];
  void launchScene(){
   try{
    Intent i=getPackageManager().getLaunchIntentForPackage("com.omarea.vtools");if(i==null)throw new IllegalStateException();
@@ -541,14 +544,14 @@ public class Main extends Activity {
  }
  void settings(){
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","打开 Scene","操作记录","使用说明"};
-  new AlertDialog.Builder(this).setTitle("帧迹  3.5.0").setItems(menu,(dialog,n)->{
+  new AlertDialog.Builder(this).setTitle("帧迹  3.6.0").setItems(menu,(dialog,n)->{
    switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:launchScene();break;case 3:report("操作记录",pref.getString("log","暂无记录"));break;case 4:help();break;}
   }).show();
  }
  void go(int n){
-  page=n;for(int j=0;j<6;j++)pages.getChildAt(j).setVisibility(j==n?View.VISIBLE:View.GONE);
-  for(TabIcon i:iconsBar)i.invalidate();
-  if(n==5)lab.home();else if(n==0)board.update();else if(n==4){energy=-1;prevSum=0;round=0;tick();}else if(n==1)memory();else if(n==2)loadProc();else sceneList();
+  page=n;for(int j=0;j<pages.getChildCount();j++)pages.getChildAt(j).setVisibility(j==n?View.VISIBLE:View.GONE);
+  for(TabIcon i:iconsBar)if(i!=null)i.invalidate();
+  if(n==5)lab.home();else if(n==0)board.update();else if(n==4){energy=-1;prevSum=0;round=0;tick();}else if(n==1)memory();else if(n==2)loadProc();else if(n==3)sceneList();else if(n==6&&hub!=null)hub.scrollTo(0,0);
  }
  protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(req==91&&res==RESULT_OK&&data!=null&&data.getData()!=null)lab.export(data.getData());}
  @Override public void onBackPressed(){if(page==5&&lab.root.getChildCount()>0&&!lab.atHome)lab.home();else if(page!=0)go(0);else super.onBackPressed();}

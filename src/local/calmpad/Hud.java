@@ -5,6 +5,7 @@ import android.view.*;
 import java.util.*;
 public class Hud extends View{
  FloatMeter svc;SharedPreferences prefs;Paint p=new Paint(1);Sample sample=new Sample();float[] hist=new float[48];int[] fields=new int[Sample.titles.length];int n,count,hero;
+ final boolean[] alarms=new boolean[3];final long[] alarmAt=new long[3];
  float scale,w,h,alpha;boolean mini,proc,thread;String process="",threads="";
  Hud(FloatMeter s){super(s);svc=s;prefs=s.prefs;setContentDescription("帧迹监测面板");configure();}
  void configure(){
@@ -20,13 +21,36 @@ public class Hud extends View{
   invalidate();
  }
  void push(Sample s){
+  long now=android.os.SystemClock.elapsedRealtime();
+  for(int k=0;k<3;k++){
+   int id=6+k;float temperature=s.v[id];int limit=ThermalAlerts.threshold(prefs,id);
+   if(!ThermalAlerts.enabled(prefs,id)||!Float.isFinite(temperature)){alarms[k]=false;continue;}
+   if(alarms[k]){
+    if(temperature<limit-ThermalAlerts.HYSTERESIS)alarms[k]=false;
+   }else if(temperature>=limit){
+    alarms[k]=true;
+    if(now-alarmAt[k]>=ThermalAlerts.RETRIGGER_MS){
+     alarmAt[k]=now;
+     ThermalAlerts.appendLog(prefs,id,temperature,limit);
+    }
+   }
+  }
   sample=s;if(count==48){System.arraycopy(hist,1,hist,0,47);count--;}hist[count++]=s.v[hero];invalidate();
  }
  void drawText(Canvas c,String str,float x,float y,float size,int color,boolean right){
   p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextSize(size);p.setTextAlign(right?Paint.Align.RIGHT:Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",0));c.drawText(str,x,y-(p.ascent()+p.descent())/2,p);
  }
  final int dim=0xffafc8c6,white=0xfff6fcf7,mint=0xff7df6c6,warm=0xffffa276;
- boolean hot(int id){return (id==8||id==6||id==7)&&sample.v[id]>=prefs.getInt("warn"+id,200);}
+ boolean hot(int id){return id>=6&&id<=8&&alarms[id-6];}
+ String alarmLabel(){
+  int pick=-1;float worst=0;int total=0;
+  for(int k=0;k<3;k++)if(alarms[k]){
+   int id=6+k;float excess=sample.v[id]-ThermalAlerts.threshold(prefs,id);total++;
+   if(pick<0||excess>worst){pick=k;worst=excess;}
+  }
+  if(pick<0)return "";
+  return "高温 "+ThermalAlerts.shortName(pick+6)+" "+ThermalAlerts.formatTemperature(sample.v[pick+6])+(total>1?" +"+(total-1):"");
+ }
  void rank(Canvas c,float y,String label,String data){
   p.setColor(0x35ffffff);c.drawRect(13,y,w-13,y+1,p);drawText(c,label,14,y+14,11,mint,false);
   if(data.isEmpty())drawText(c,"等待有效样本",14,y+36,11,dim,false);
@@ -37,7 +61,7 @@ public class Hud extends View{
   c.save();c.scale(scale,scale);
   p.setStyle(Paint.Style.FILL);p.setColor(Color.argb((int)(255*alpha),12,35,37));c.drawRoundRect(0,0,w,h,mini?20:17,mini?20:17,p);
   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);p.setColor(0x509eeed3);c.drawRoundRect(1,1,w-1,h-1,mini?20:17,mini?20:17,p);
-  boolean rec=svc.file!=null;int accent=hot(8)||hot(6)||hot(7)?warm:mint;
+  boolean rec=svc.file!=null;int accent=hot(8)||hot(6)||hot(7)?warm:mint;String alarm=alarmLabel();
   p.setStyle(Paint.Style.FILL);p.setColor(rec?0xffff725d:accent);c.drawCircle(w-86,21,rec?4:5,p);
   drawText(c,rec?"停止":"录制",w-76,21,12,rec?warm:white,false);drawText(c,"×",w-27,20,20,dim,false);
   if(mini){
@@ -45,6 +69,7 @@ public class Hud extends View{
   }else{
    long sec=(android.os.SystemClock.elapsedRealtime()-svc.start)/1000;
    String title=rec?String.format(Locale.US,"REC   %02d:%02d",sec/60,sec%60):"帧迹    /    "+(prefs.getInt("interval",0)==0?"默认":prefs.getInt("interval",0)+" ms");
+   if(!alarm.isEmpty())title=alarm;
    drawText(c,title,14,20,12,accent,false);
    drawText(c,Sample.value(hero,sample.v[hero]),13,53,20,accent,false);drawText(c,Sample.titles[hero],14,75,10,dim,false);
    float max=1;for(int i=0;i<count;i++)if(Float.isFinite(hist[i]))max=Math.max(max,Math.abs(hist[i]));

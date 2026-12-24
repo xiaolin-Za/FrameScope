@@ -12,7 +12,7 @@ class Lab {
  final Main a;final SharedPreferences prefs;
  ScrollView scroll;LinearLayout root;File export;
  Lab(Main a){this.a=a;prefs=a.pref;scroll=new ScrollView(a);root=a.box(true);scroll.addView(root);}
- boolean atHome;void clear(){atHome=false;root.removeAllViews();scroll.scrollTo(0,0);}
+ boolean atHome;Runnable warningRefresh;void clear(){atHome=false;warningRefresh=null;root.removeAllViews();scroll.scrollTo(0,0);}
  LinearLayout card(LinearLayout parent){LinearLayout v=a.panel(WHITE);a.add(parent,v,parent==root?-1:0,-2,parent==root?0:1,6);return v;}
  void txt(LinearLayout p,String s,int size,boolean bold){a.add(p,a.txt(s,size,bold?INK:SOFT,bold),-1,-2,0,5);}
  LinearLayout row(LinearLayout p){LinearLayout v=a.box(false);a.add(p,v,-1,-2,0,0);return v;}
@@ -65,6 +65,7 @@ class Lab {
  }
  TextView toggleMeter,toggleRecord;
  void updateLabels(){
+  if(warningRefresh!=null&&a.page==5)warningRefresh.run();
   if(!atHome||toggleMeter==null)return;
   toggleMeter.setText(FloatMeter.active?"关闭悬浮窗":"开启悬浮窗");
   toggleRecord.setText(FloatMeter.instance!=null&&FloatMeter.instance.file!=null?"结束并保存":"开始录制");
@@ -99,21 +100,99 @@ class Lab {
   txt(right,"电池与温控",18,true);
   LinearLayout energy=row(right);btn(energy,"充电统计",false,()->battery(true));btn(energy,"放电统计",false,()->battery(false));
   LinearLayout temp=row(right);btn(temp,"传感器",false,()->inspect(19));btn(temp,"温度告警",false,this::warnings);
-  txt(right,"统计覆盖录制期间。温度告警只改变面板提示，不修改系统温控。",13,false);
-  LinearLayout tools=card(root);txt(tools,"应用与系统",17,true);LinearLayout t=row(tools);
-  btn(t,"算力测试",true,()->{GpuLabActivity.bridge=a.api;a.startActivity(new Intent(a,GpuLabActivity.class));});
-  btn(t,"应用管理",false,()->a.go(1));btn(t,"进程管理",false,()->a.go(2));btn(t,"活动",false,()->inspect(17));btn(t,"服务",false,()->inspect(18));btn(t,"强制编译",false,this::compile);
+  txt(right,"统计覆盖录制期间。温度告警只做本机提示与记录，不修改系统温控。",13,false);
+  LinearLayout more=card(root);txt(more,"全部功能",17,true);LinearLayout moreRow=row(more);
+  a.add(moreRow,a.txt("算力、监测、应用、系统与记录，一处直达。",13,SOFT,false),0,-2,1,0);
+  btn(moreRow,"打开功能中心",true,()->a.go(6));
  }
  void warnings(){
-  LinearLayout v=a.box(true);int[] ids={6,7,8};int[] values=new int[3];
-  for(int k=0;k<3;k++){int j=k,i=ids[k];int def=prefs.getInt("warn"+i,200);values[k]=def;
-   TextView name=a.txt(Sample.titles[i]+"    "+(def==200?"关闭":def+"°C"),16,INK,true);a.add(v,name,-1,38,0,9);
-   SeekBar sb=new SeekBar(a);sb.setMax(i==8?31:81);sb.setProgress(def==200?0:def-24);
-   sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){values[j]=n==0?200:n+24;name.setText(Sample.titles[i]+"    "+(n==0?"关闭":values[j]+"°C"));}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
-   a.add(v,sb,-1,38,0,8);
+  clear();
+  final Runnable[] refresh={null};
+  final int[] ids=ThermalAlerts.IDS;
+  final TextView[] values=new TextView[3],now=new TextView[3],states=new TextView[3];
+  final Switch[] switches=new Switch[3];
+  final SeekBar[] sliders=new SeekBar[3];
+  LinearLayout head=card(root);
+  btn(head,"‹  返回监测",false,this::home);
+  txt(head,"温度告警",23,true);
+  txt(head,"悬浮窗读数达到阈值后会亮起橙色，并显示“高温”提示。回差 2°C：降到阈值以下 2°C 才解除，避免临界值反复闪烁。",14,false);
+  txt(head,"CPU / GPU 读数来自系统热 HAL 当前上报的芯片组测点最高值，不是芯片结温；电池读数来自系统电池温度。本功能只做本地提醒，不调用也不修改系统温控或降频策略。",13,false);
+  btn(head,"恢复默认（关闭全部告警）",false,()->{ThermalAlerts.resetDefaults(prefs);refresh[0].run();a.toast("已恢复默认并关闭全部温度告警");});
+  final LinearLayout sensors=a.box(false);
+  sensors.setGravity(Gravity.TOP);
+  boolean wide=a.getResources().getConfiguration().screenWidthDp>=900;
+  if(wide)a.add(root,sensors,-1,-2,0,0);
+  for(int k=0;k<3;k++){
+   final int id=ids[k];
+   LinearLayout c=a.panel(WHITE);c.setGravity(Gravity.TOP);
+   if(wide)a.add(sensors,c,0,-2,1,6);else a.add(root,c,-1,-2,0,6);
+   LinearLayout line=a.box(false);
+   TextView badge=a.txt(k==0?"C":k==1?"G":"B",16,INK,true);badge.setGravity(Gravity.CENTER);
+   badge.setBackground(a.shape(k==0?MINT:k==1?0xffffe2cf:0xffe6e3f5,12));
+   a.add(line,badge,40,40,0,0);
+   LinearLayout names=a.box(true);
+   a.add(names,a.txt(ThermalAlerts.NAMES[k],18,INK,true),-1,-2,0,0);
+   a.add(names,a.txt(k==0?"热 HAL · 8 个 CPU 测点最高":k==1?"热 HAL · 已上报 GPU 测点最高":"系统电池温度",11,SOFT,false),-1,-2,0,0);
+   a.add(line,names,0,-2,1,8);
+   Switch sw=new Switch(a);sw.setChecked(ThermalAlerts.enabled(prefs,id));sw.setContentDescription("启用"+ThermalAlerts.NAMES[k]+"告警");
+   a.add(line,sw,-2,44,0,0);switches[k]=sw;
+   a.add(c,line,-1,-2,0,0);
+   a.add(c,a.txt("当前读数",12,SOFT,false),-1,-2,0,4);
+   now[k]=a.txt("—",26,INK,true);a.add(c,now[k],-1,-2,0,0);
+   states[k]=a.txt("未启用",12,SOFT,false);a.add(c,states[k],-1,-2,0,0);
+   LinearLayout threshold=a.box(false);
+   a.add(threshold,a.txt("告警阈值",12,SOFT,false),0,-2,1,0);
+   values[k]=a.txt("未启用",22,INK,true);values[k].setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+   a.add(threshold,values[k],-2,-2,0,0);
+   a.add(c,threshold,-1,-2,0,6);
+   sliders[k]=new SeekBar(a);sliders[k].setMax(ThermalAlerts.maxLevel(id)-ThermalAlerts.minLevel(id));
+   sliders[k].setProgress(ThermalAlerts.threshold(prefs,id)-ThermalAlerts.minLevel(id));
+   sliders[k].setContentDescription("拖动调整"+ThermalAlerts.NAMES[k]+"阈值");
+   a.add(c,sliders[k],-1,48,0,0);
+   LinearLayout limits=a.box(false);
+   a.add(limits,a.txt(ThermalAlerts.minLevel(id)+"°C",11,SOFT,false),0,-2,1,0);
+   TextView upper=a.txt(ThermalAlerts.maxLevel(id)+"°C",11,SOFT,false);upper.setGravity(Gravity.END);a.add(limits,upper,-2,-2,0,0);
+   a.add(c,limits,-1,-2,0,0);
+   sw.setOnCheckedChangeListener((v,on)->{ThermalAlerts.setEnabled(prefs,id,on);refresh[0].run();});
+   sliders[k].setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+    public void onProgressChanged(SeekBar bar,int progress,boolean fromUser){if(!fromUser)return;ThermalAlerts.setLevel(prefs,id,ThermalAlerts.minLevel(id)+progress);refresh[0].run();}
+    public void onStartTrackingTouch(SeekBar bar){}
+    public void onStopTrackingTouch(SeekBar bar){}
+   });
   }
-  txt(v,"达到阈值后，已选温度值在悬浮窗中变橙。滑到最左端可关闭。",13,false);
-  new AlertDialog.Builder(a).setTitle("编辑温度提示").setView(v).setPositiveButton("保存",(d,j)->{for(int i=0;i<3;i++)prefs.edit().putInt("warn"+ids[i],values[i]).apply();change();}).setNegativeButton("取消",null).show();
+  LinearLayout logCard=card(root);
+  txt(logCard,"告警记录",18,true);
+  final TextView logView=a.txt("暂无告警记录",14,SOFT,false);
+  a.add(logCard,logView,-1,-2,0,3);
+  btn(logCard,"清空告警记录",false,()->{prefs.edit().putString("alert_log","").apply();refresh[0].run();});
+  txt(logCard,"只记录进入告警的时刻，保留最近 12 条；只存本机，不写入性能 CSV，也不上传。",12,false);
+  refresh[0]=()->{
+   FloatMeter fm=FloatMeter.instance;Hud hud=fm==null?null:fm.root;
+   for(int k=0;k<3;k++){
+    int id=ids[k];boolean on=ThermalAlerts.enabled(prefs,id);int level=ThermalAlerts.threshold(prefs,id);
+    values[k].setText(on?level+"°C":"未启用");values[k].setTextColor(on?INK:SOFT);
+    switches[k].setChecked(on);
+    int progress=level-ThermalAlerts.minLevel(id);
+    if(sliders[k].getProgress()!=progress)sliders[k].setProgress(progress);
+    sliders[k].setEnabled(on);sliders[k].setAlpha(on?1f:.38f);
+    sliders[k].setContentDescription("拖动调整"+ThermalAlerts.NAMES[k]+"阈值，当前"+level+"°C");
+    float temperature=hud==null?Float.NaN:hud.sample.v[id];
+    if(Float.isFinite(temperature)){
+     now[k].setText(ThermalAlerts.formatTemperature(temperature));now[k].setTextSize(26);
+    }else{
+     now[k].setText(hud==null?"悬浮窗未开启":"等待读数");now[k].setTextSize(16);
+    }
+    boolean alarm=Float.isFinite(temperature)&&hud!=null&&hud.hot(id);
+    now[k].setTextColor(alarm?0xffb94f31:on?INK:SOFT);
+    if(!on){states[k].setText("告警未启用");states[k].setTextColor(SOFT);}
+    else if(hud==null||!Float.isFinite(temperature)){states[k].setText("开启悬浮窗后更新");states[k].setTextColor(SOFT);}
+    else if(alarm){states[k].setText("告警中 · 已高于阈值");states[k].setTextColor(0xffb94f31);}
+    else{states[k].setText("正常");states[k].setTextColor(0xff1f7c6a);}
+   }
+   String log=prefs.getString("alert_log","");logView.setText(log.isEmpty()?"暂无告警记录":log);
+  };
+  warningRefresh=refresh[0];
+  refresh[0].run();
  }
  void inspect(int action){
   if(a.api==null){a.connect(true);return;}a.worker.execute(()->{
