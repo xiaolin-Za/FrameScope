@@ -57,7 +57,8 @@ class Lab {
  }
  void toggle(LinearLayout p,String key,String name,String note){
   LinearLayout line=row(p);LinearLayout t=a.box(true);a.add(line,t,0,-2,1,3);txt(t,name,16,true);txt(t,note,13,false);
-  Switch sw=new Switch(a);sw.setChecked(prefs.getBoolean(key,false));sw.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean(key,on).apply();change();});a.add(line,sw,-2,48,0,5);line.setOnClickListener(v->sw.toggle());
+  boolean def=key.equals("compact")||key.equals("hud_window")||key.equals("fps_window");
+  Switch sw=new Switch(a);sw.setChecked(prefs.getBoolean(key,def));sw.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean(key,on).apply();change();});a.add(line,sw,-2,48,0,5);line.setOnClickListener(v->sw.toggle());
  }
  void preset(long mask,boolean compact){prefs.edit().putLong("fields",mask).putInt("primary",Long.numberOfTrailingZeros(mask)).putBoolean("compact",compact).apply();change();home();}
 
@@ -75,7 +76,7 @@ class Lab {
     new AlertDialog.Builder(a).setTitle("保存悬浮窗组合").setView(input).setPositiveButton("保存",(z,w)->{
      String name=input.getText().toString().trim(),key="layout/"+name;
      if(name.isEmpty()||prefs.contains(key)){a.toast("请填写未使用的名称");return;}
-     String value=prefs.getLong("fields",Sample.DEFAULT)+","+prefs.getInt("primary",0)+","+prefs.getBoolean("thread",false)+","+prefs.getBoolean("process",false)+","+prefs.getBoolean("compact",false)+","+prefs.getInt("scale",100)+","+prefs.getInt("opacity",75);
+     String value=prefs.getLong("fields",Sample.DEFAULT)+","+prefs.getInt("primary",0)+","+prefs.getBoolean("thread",false)+","+prefs.getBoolean("process",false)+","+prefs.getBoolean("compact",true)+","+prefs.getInt("scale",100)+","+prefs.getInt("opacity",75);
      prefs.edit().putString(key,value).apply();a.toast("已保存 "+name);
     }).setNegativeButton("取消",null).show();
    }else{
@@ -100,7 +101,7 @@ class Lab {
   btn(bar,FloatMeter.active?"关闭悬浮窗":"开启悬浮窗",true,()->start(false));
   btn(bar,rec?"结束并保存":"开始录制",false,()->start(true));
   btn(bar,"历史记录",false,this::records);toggleMeter=(TextView)bar.getChildAt(1);toggleRecord=(TextView)bar.getChildAt(2);
-  txt(head,"拖动调整位置，松手靠近左右边缘会自动贴边；轻点面板或迷你条折叠 / 展开，长按悬浮条开始或结束录制，双击主摘要可关闭。帧率椭圆可拖动，单击开始或结束录制，也可在工作台关闭它。录制会在本机保存前台应用包名和性能数据；锁屏暂停采样，关闭悬浮窗自动保存。",13,false);
+  txt(head,"拖动调整位置，松手靠近左右边缘会自动贴边；轻点三环折叠 / 展开，长按悬浮条开始或结束录制。双击三环栏只关闭三环，双击帧率椭圆只关闭椭圆，互不影响；也可在下方重新打开。帧率椭圆单击开始或结束录制。录制会在本机保存前台应用包名和性能数据；锁屏暂停采样，关闭悬浮窗自动保存。",13,false);
   LinearLayout body=a.getResources().getConfiguration().screenWidthDp>=780?row(root):root;
   LinearLayout left=card(body),right=card(body);
   txt(left,"悬浮窗",19,true);LinearLayout presets=row(left);
@@ -113,11 +114,12 @@ class Lab {
   btn(extras,"主曲线 · "+Sample.titles[primary],false,()->primary(mask));btn(extras,"我的监视器",false,this::layouts);
   toggle(left,"process","进程排行","显示占用 CPU 最高的三个进程");
   toggle(left,"thread","前台线程","按 CPU 排序，部分应用不开放线程数据");
-  toggle(left,"compact","Scene 风三环摘要","CPU / GPU / BAT 三只大圆环 + 右侧功耗 W；帧率在独立椭圆；轻点展开完整面板");
-  toggle(left,"fps_window","Scene 风帧率椭圆","扁平的帧率小椭圆，只显示当前 FPS，可拖动；单击开始 / 结束录制（和长按面板同一份记录）");
+  toggle(left,"compact","三环速览","CPU、GPU 负载和电量。下方显示 CPU 频率、GPU 频率与电池温度。无法读取时显示横线。");
+  toggle(left,"hud_window","硬件悬浮栏","三环速览与展开面板；双击三环栏只收起它自己，不影响帧率椭圆");
+  toggle(left,"fps_window","独立帧率椭圆","扁平的帧率小椭圆，只显示当前 FPS，可拖动；单击开始 / 结束录制（和长按面板同一份记录）");
   txt(right,"采样与外观",19,true);
   btn(right,"刷新速度     "+speed(),true,()->choose("概览、详情、悬浮窗与录制","interval",new String[]{"默认（沿用原速度）","0.5 秒","1 秒","1.5 秒","2 秒","3 秒","5 秒"},new int[]{0,500,1000,1500,2000,3000,5000},0));
-  txt(right,"默认悬浮窗约 1 秒、概览 1.5 秒、详情 2 秒。高速采样会增加耗电，系统忙时可能延迟。",13,false);
+  txt(right,"默认悬浮窗约 1 秒、概览 1.5 秒。高速采样会增加耗电，系统忙时可能延迟。",13,false);
   LinearLayout r=row(right);
   btn(r,"大小  "+prefs.getInt("scale",100)+"%",false,this::customSize);
   btn(r,"底色不透明度  "+prefs.getInt("opacity",75)+"%",false,()->choose("底色不透明度（只作用于背景）","opacity",new String[]{"45%","60%","75%","90%","100%"},new int[]{45,60,75,90,100},75));
@@ -268,16 +270,32 @@ class Lab {
   File[] fs=a.getFilesDir().listFiles((dir,name)->name.matches("run-[0-9]+\\.csv"));
   if(fs==null)return new File[0];Arrays.sort(fs,(x,y)->y.getName().compareTo(x.getName()));return fs;
  }
- String date(File f){return android.text.format.DateFormat.format("yyyy-MM-dd  HH:mm:ss",Long.parseLong(f.getName().substring(4,f.getName().length()-4))).toString();}
- void records(){
+  String date(File f){return android.text.format.DateFormat.format("yyyy-MM-dd  HH:mm:ss",Long.parseLong(f.getName().substring(4,f.getName().length()-4))).toString();}
+  String appLabel(String pkg){
+   if(pkg==null||pkg.isEmpty())return "未归属应用";
+   try{
+    android.content.pm.ApplicationInfo info=a.getPackageManager().getApplicationInfo(pkg,0);
+    CharSequence label=a.getPackageManager().getApplicationLabel(info);
+    return label+"   ·   "+pkg;
+   }catch(Exception e){return pkg;}
+  }
+  String recordApp(File f){
+   String pkg=prefs.getString(FloatMeter.appKey(f),"");
+   if(!pkg.isEmpty())return pkg;
+   TreeSet<String> apps=new TreeSet<>();
+   try{for(Sample s:read(f))if(s.app!=null&&!s.app.isEmpty())apps.add(s.app);}catch(Exception ignored){}
+   return apps.size()==1?apps.first():"";
+  }
+  void records(){
   clear();LinearLayout head=card(root);txt(head,"性能记录",22,true);
   LinearLayout bar=row(head);btn(bar,"返回监测",false,this::home);btn(bar,"刷新记录",false,this::records);
   File[] fs=files();if(fs.length==0)txt(head,"打开悬浮窗，进入游戏后点「录制」，结束时点「停止」。",15,false);
-  for(File f:fs){
-   LinearLayout cell=card(root);String note=prefs.getString(f.getName(),"");txt(cell,date(f)+(isWriting(f)?"   ·   录制中":"")+"     "+note,17,true);
+   for(File f:fs){
+    LinearLayout cell=card(root);String note=prefs.getString(f.getName(),"");String pkg=recordApp(f);String appName=pkg.isEmpty()?"多应用混录（旧记录）":appLabel(pkg);
+    txt(cell,date(f)+(isWriting(f)?"   ·   录制中":"")+"     "+appName+(note.isEmpty()?"":"     "+note),17,true);
    LinearLayout r=row(cell);btn(r,"查看曲线",true,()->load(f));btn(r,"备注",false,()->note(f));btn(r,"导出 CSV",false,()->save(f));btn(r,"删除",false,()->{
     if(isWriting(f)){a.toast("请先结束录制");return;}
-    new AlertDialog.Builder(a).setTitle("删除这份记录？").setMessage(date(f)).setNegativeButton("取消",null).setPositiveButton("删除",(d,j)->{if(f.delete())prefs.edit().remove(f.getName()).apply();records();}).show();
+    new AlertDialog.Builder(a).setTitle("删除这份记录？").setMessage(date(f)).setNegativeButton("取消",null).setPositiveButton("删除",(d,j)->{if(f.delete())prefs.edit().remove(f.getName()).remove(FloatMeter.appKey(f)).apply();records();}).show();
    });
   }
  }
@@ -307,7 +325,7 @@ class Lab {
   btn(buttons,"‹  全部记录",false,this::records);
   btn(buttons,"筛选应用",false,()->{ArrayList<String> m=new ArrayList<>(packages);m.add(0,"所有应用");new AlertDialog.Builder(a).setTitle("按前台应用筛选").setItems(m.toArray(new String[0]),(d,j)->report(f,src,j==0?"":m.get(j))).show();});
   btn(buttons,"备注",false,()->note(f));btn(buttons,"导出 CSV",false,()->save(f));
-  txt(top,filter.isEmpty()?(packages.size()==1?packages.first():"全部前台应用"):filter,20,true);
+   txt(top,filter.isEmpty()?(packages.size()==1?appLabel(packages.first()):packages.size()>1?"多个前台应用（旧记录）":"未归属应用"):appLabel(filter),20,true);
   txt(top,date(f)+"   ·   "+Build.SOC_MODEL+"   /   "+Build.MODEL+"   /   Android "+Build.VERSION.RELEASE+"    "+prefs.getString(f.getName(),""),14,false);
   ArrayList<Float> fps=new ArrayList<>();double sum=0,sq=0,power=0;int above=0,nw=0;float peak=Float.NaN;
   for(Sample s:rows){

@@ -13,7 +13,7 @@ class TabIcon extends View{
   p.setColor(active?-1:target==5?0xff096556:0xff475f5b);p.setTextAlign(Paint.Align.CENTER);
   p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(compact?12:15);
   String label=name;
-  if(target==4)label="详情";
+
   if(target==5)label=compact?"监测":FloatMeter.active?"监测中":"悬浮监测";
   c.drawText(label,w/2,(h-p.ascent()-p.descent())/2,p);c.restore();
  }

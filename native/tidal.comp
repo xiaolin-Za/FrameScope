@@ -1,0 +1,172 @@
+#version 460
+#extension GL_EXT_ray_query : require
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0,set=0) uniform accelerationStructureEXT station;
+layout(binding=1,set=0,std430) readonly buffer Mesh {vec4 vertices[];};
+layout(binding=2,set=0,std430) writeonly buffer Target {uint pixels[];};
+layout(push_constant) uniform Params { int width; int height; float phase; float motion; int quality; };
+const float PI=3.14159265;
+const vec3 sun=vec3(-.441,.152,-.8845);
+float tm;
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+float hash(vec2 a){
+ vec3 p=fract(a.xyx*vec3(.1031,.103,.0973));
+ p+=dot(p,p.yzx+33.33);
+ return fract((p.x+p.y)*p.z);
+}
+float noise(vec2 p){
+ vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+float fb(vec2 p){
+ float a=0.,w=.5;
+ for(int i=0;i<5;i++){a+=noise(p)*w;p=mat2(1.6,-1.2,1.2,1.6)*p+2.1;w*=.51;}
+ return a;
+}
+vec3 sky(vec3 d){
+ float y=max(d.y,0.),s=clamp(dot(d,sun),0.,1.);
+ vec3 haze=mix(vec3(.73,.51,.43),vec3(2.4,1.04,.45),pow(s,7.));
+ vec3 col=mix(haze,vec3(.046,.145,.245),smoothstep(.0,.59,y));
+ col+=vec3(.12,.10,.09)*exp(-abs(y-.3)*7.);
+ // A distant moon with a thin atmospheric rim.
+ vec3 m=normalize(vec3(.55,.37,-1.));
+ vec3 delta=d-m;float r=length(delta)/.163;
+ if(r<1.02){
+  vec3 n=normalize(delta/.163-m*sqrt(max(0.,1.-r*r)));
+  float a=max(0.,dot(n,normalize(vec3(-1.,.1,.3))));
+  float bands=fb(vec2(n.x,n.y*8.+2.*n.x)*3.);
+  vec3 moon=vec3(.075,.16,.222)+vec3(.75,.53,.35)*a*bands+vec3(.85,.56,.44)*pow(min(r,1.),12.)*(.25+a);
+  col=mix(col,moon,(1.-smoothstep(.99,1.,r))*.76);
+ }
+ vec2 uv=d.xz/(.07+y)*vec2(.81,3.)+vec2(tm*.016,3.);
+ float cloud=smoothstep(.435,.75,fb(uv+1.6*noise(uv*1.3)));
+ col=mix(col,mix(vec3(.28,.28,.35),vec3(1.74,.72,.36),s*s)*(.52+.6*fb(uv*3.)),cloud*.82*smoothstep(.02,.145,y));
+ col+=vec3(1.,.48,.16)*(.52*pow(s,16.)+1.1*pow(s,220.)+12.*smoothstep(.99937,.99951,s));
+ return col;
+}
+vec3 mountains(vec3 d){
+ vec3 skyCol=sky(d);
+ float angle=atan(d.x,-d.z);
+ for(int j=0;j<3;j++){
+  float i=float(j);
+  vec2 q=vec2(angle*8.+15.*i,3.*i+1.);
+  float edge=(.055+.24*pow(abs(sin(angle*2.4+i*.7)),2.))*pow(fb(q)*1.65,2.)*(1.-i*.26);
+  float valley=.35+.65*smoothstep(.035,.48,abs(angle));
+  edge*=valley;
+  if(d.y<edge){
+    float rock=fb(q*vec2(10.,1.)+vec2(d.y*15.,d.y*8.));
+    vec3 stone=mix(vec3(.07,.126,.161),vec3(.016,.044,.064),i*.47)*(.55+rock);
+    stone+=vec3(.36,.22,.14)*smoothstep(.58,.8,rock)*smoothstep(.01,.14,edge);
+    skyCol=mix(stone,vec3(1.,.60,.39),(.34-.125*i)*(.6+.55*max(0.,dot(d,sun)))+.10*exp(-d.y*26.));
+  }
+ }
+ return skyCol;
+}
+
+bool shadow(vec3 pos,vec3 light) {
+ rayQueryEXT q;
+ rayQueryInitializeEXT(q,station,gl_RayFlagsTerminateOnFirstHitEXT|gl_RayFlagsOpaqueEXT,255,pos,.009,light,100.);
+ while(rayQueryProceedEXT(q)){}
+ return rayQueryGetIntersectionTypeEXT(q,true)==gl_RayQueryCommittedIntersectionTriangleEXT;
+}
+vec3 traceScene(vec3 ro,vec3 rd,float limit,bool mirror){
+ rayQueryEXT q;
+ rayQueryInitializeEXT(q,station,gl_RayFlagsOpaqueEXT,255,ro,.004,rd,min(120.,limit));
+ while(rayQueryProceedEXT(q)){}
+ if(rayQueryGetIntersectionTypeEXT(q,true)!=gl_RayQueryCommittedIntersectionTriangleEXT)
+  return (rd.y<0.&&!mirror)?vec3(-1.):mountains(rd);
+ int j=3*rayQueryGetIntersectionPrimitiveIndexEXT(q,true);
+ vec3 a=vertices[j].xyz;
+ vec3 n=normalize(cross(vertices[j+1].xyz-a,vertices[j+2].xyz-a));
+ if(dot(rd,n)>0.)n=-n;
+ int mat=int(vertices[j].w);
+ float t=rayQueryGetIntersectionTEXT(q,true);
+ vec3 p=ro+t*rd;
+ float incidence=max(0.,dot(n,sun));
+ float vis=1.;
+ if(quality>=2&&incidence>0.){
+  int cnt=quality==3?3:1;
+  for(int i=0;i<cnt;i++){
+   vec3 dir=normalize(sun+vec3((cnt==1?0.:float(i-1)*.023),.018*float(i%2),0.));
+   if(shadow(p+.004*n,dir))vis-=.92/float(cnt);
+  }
+ }
+ vec2 uv=abs(n.y)>.78?p.xz:(abs(n.x)>.76?p.zy:p.xy);
+ vec2 tile=uv*vec2(3.5,6.);
+ float plate=hash(floor(tile));
+ vec2 edge=abs(fract(tile)-.5);
+ float cut=smoothstep(.439,.49,max(edge.x,edge.y));
+ float rim=pow(1.-abs(dot(n,rd)),3.);
+ vec3 alloy=mat==0?vec3(.03,.064,.079):mat==1?vec3(.122,.179,.208):mat==5?vec3(.76,.201,.035):vec3(.59,.585,.526);
+ alloy*=(.75+.39*plate)*(1.-.38*cut);
+ vec3 c=alloy*(vec3(.21,.39,.55)*(.7+.5*n.y)+vec3(2.47,1.36,.8)*incidence*vis);
+ c+=vec3(1.,.61,.35)*pow(max(0.,dot(reflect(rd,n),sun)),48.)*2.7*vis;
+ c+=vec3(.28,.36,.42)*rim*(.12+incidence);
+ if(mat==3)c=vec3(.024,1.6,2.8);
+ if(mat==4)c=vec3(3.6,.89,.12);
+ if(mat==6)c=vec3(3.4,.08,.01)*(.56+.44*sin(tm*4.+p.z));
+ if(mat==1&&abs(n.y)<.15&&plate>.71&&edge.x<.34&&edge.y<.16)c+=vec3(1.8,.65,.16);
+ float mist=1.-exp(-t*(.002+.008*exp(-abs(p.y)*.72))-.025*max(t-24.,0.));
+ return mix(c,vec3(.68,.444,.35)+.29*max(0.,dot(rd,sun)),mist);
+}
+float wave(vec2 p){
+ p*=vec2(.94,2.2);
+ return fb(p+vec2(tm*.25,-tm*.55))+.42*noise(p*5.+tm*.68)+.075*sin(5.*p.y+tm*.91);
+}
+vec3 ocean(vec3 p,vec3 rd,float t){
+ float e=.009+.001*t;
+ float base=wave(p.xz);
+ vec3 n=normalize(vec3(base-wave(p.xz+vec2(e,0)),e*(31.+t*.85),base-wave(p.xz+vec2(0,e))));
+ vec3 r=reflect(rd,n);r.y=abs(r.y);
+ vec3 ref=vec3(0.);
+ int rays=quality==3?3:1;
+ for(int j=0;j<3;j++){
+   if(j>=rays)break;
+   float off=j==1?1.:(j==2?-1.:0.);
+   vec3 rr=normalize(r+vec3(.008*off,off*.004,.002*off));
+   if(quality==0)ref+=sky(rr);else ref+=traceScene(p+vec3(0,.015,0),rr,62.,true);
+ }
+ ref/=float(rays);
+ if(quality>=2&&shadow(p+vec3(0,.012,0),sun))ref*=.77;
+ float fresnel=.12+.86*pow(1.-abs(dot(n,rd)),4.);
+ vec3 c=mix(vec3(.007,.067,.09)*(.74+.6*base),ref,fresnel);
+ float spec=max(0.,dot(r,sun));
+ c+=vec3(1.,.48,.21)*(pow(spec,145.)*.53+pow(spec,1200.)*6.);
+ float wake=abs(length(vec2(abs(p.x)-3.7,mod(p.z+2.,4.)-2.))-.24+.11*base);
+ c+=vec3(.27,.63,.64)*exp(-wake*14.)*step(-10.,p.z)*step(p.z,18.);
+ return mix(c,vec3(.5,.35,.29),smoothstep(24.,135.,t)*.8);
+}
+
+void main(){
+ uvec2 pixel=gl_GlobalInvocationID.xy;if(pixel.x>=uint(width)||pixel.y>=uint(height))return;
+ vec2 coord=vec2(pixel)+.5,size=vec2(width,height);
+
+ float shot=floor(phase);
+ float k=fract(phase);tm=motion;
+ vec3 ro,target;
+ if(shot<1.){
+  ro=vec3(-5.+k*7.,2.4+1.5*k,26.-k*8.);
+  target=vec3(-1.7+k*2.,5.68,0.);
+ }else if(shot<2.){
+  ro=vec3(14.-k*11.,9.2-6.8*k,12.+sin(k*PI)*2.);
+  target=vec3(1.,6.-k*1.8,0.);
+ }else{
+  ro=vec3(2.2-4.6*k,1.5+k*k*5.,14.-k*19.);
+  target=vec3(-1.-4.*k,4.+k*2.,-3.-k*8.);
+ }
+ vec2 uv=(coord-.5*size)/size.y;
+ vec3 f=normalize(target-ro),x=normalize(cross(f,vec3(0,1,0))),y=cross(x,f);
+ vec3 rd=normalize(f*(shot<1.?.986:.915)+uv.x*x+uv.y*y);
+ float t=rd.y<0.?-ro.y/rd.y:1000.;
+ vec3 col=traceScene(ro,rd,t,false);
+ if(col.x<0.)col=ocean(ro+rd*t,rd,t);
+ 
+ // Optical scatter, film response and a subtle lens fall-off.
+ float streak=exp(-abs(rd.y-sun.y)*170.)*exp(-abs(rd.x-sun.x)*5.);
+ col+=streak*vec3(.34,.11,.026);
+ col*=vec3(.94,.96,1.06)*(1.04-.38*dot(uv,uv));
+ col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14);
+ col=pow(max(col,0.),vec3(.49));
+ col+=(hash(coord)-.5)/216.;
+ pixels[pixel.y*uint(width)+pixel.x]=packUnorm4x8(vec4(col,1.));
+}

@@ -65,7 +65,7 @@ public class GpuLabActivity extends Activity {
                     + "03  FP32 矩阵向量｜mat4 × vec4 迭代，四组结果，贴近图形矩阵运算。\n"
                     + "04  INT32 整数｜uvec4 独立乘加，成绩单位 GOPS（十亿次整数运算/秒）。\n"
                     + "05  内存带宽｜64 MiB 双缓冲拷贝，读写合计 128 MiB / 轮，成绩单位 GB/s。\n"
-                    + "3D 渲染跑分｜独立预留题目，不在一轮体检五项内；等待后续接入，目前不执行、不计分。\n"
+                    + "3D 渲染跑分｜潮汐环站，自选分辨率与光线追踪质量，独立计分。\n"
                     + "专项烤机｜可选 MADD / MUL / ADD / MADD+ADD、vec4 / vec3 / vec2 / 标量、FP32 / mediump，预设 30 / 60 / 180 秒、自定义 5–3600 秒或永续手动停止，观察算力、温度和功耗曲线。\n"
                     + "读分口径｜乘加计 2 FLOPs，乘或加计 1 FLOP；三轮取中位数并用 glFinish 同步的墙钟时间。成绩不是硬件理论峰值，温度、供电和后台负载都会影响结果；关闭悬浮窗可减少干扰。\n"
                     + "综合算力分｜一轮体检五项等权折算，YLP-W00 实测基准对应 1000 分；点按「帧迹算力分」卡可看完整口径。";
@@ -75,7 +75,7 @@ public class GpuLabActivity extends Activity {
                     + "五项等权，FP32、mediump、矩阵单位 GFLOPS，INT32 单位 GOPS，带宽单位 GB/s；结果四舍五入到整数。参考值来自 YLP-W00 的公开实测样本，恰好对应 1000 分。\n\n"
                     + "它不是安兔兔、3DMark 等第三方跑分，也不代表游戏帧率。分数受温度、供电、驱动和后台负载影响，请结合原始五项成绩和测试状态判断。\n\n"
                     + "结果卡同时显示最近一次完整闪测的「本次」分数和历史最高的「最高」分数，两者都保存在本机，重启应用后仍保留。清空测试档案会同时清空最高分。\n\n"
-                    + "只有标准「一轮体检」会生成算力分。烤机使用自定义内核和时长，不生成这项分数。3D 渲染是单独的预留跑分题，当前不执行、不计分。";
+                    + "只有标准「一轮体检」会生成算力分。烤机使用自定义内核和时长，不生成这项分数。潮汐环站在独立的 3D 渲染入口计分。";
 
     private static final int BG = 0xfff3f0e7;
     private static final int INK = 0xff173f37;
@@ -370,7 +370,7 @@ public class GpuLabActivity extends Activity {
 
     @Override
     protected void onResume() {
-        super.onResume();
+        super.onResume();refreshTide();
         telemetryRunning = true;
         ui.removeCallbacks(telemetryTick);
         ui.post(telemetryTick);
@@ -599,7 +599,7 @@ public class GpuLabActivity extends Activity {
         addM(content, valueRow, -1, -2, 0, 0, 2, 0, 0);
         heroLabel = text("FP32 单精度实测峰值", 14, MINT, true);
         addM(content, heroLabel, -1, -2, 0, 0, 3, 0, 0);
-        heroSub = text("5 项实测 · 独立 3D 渲染预留 · 可记录 · 可复测", 11, 0xffa9c9bd, false);
+        heroSub = text("5 项实测 · 独立 3D 渲染 · 可记录 · 可复测", 11, 0xffa9c9bd, false);
         addM(content, heroSub, -1, -2, 0, 0, 5, 0, 0);
         mainButton = text("正在载入 GPU…", 15, 0xff153b33, true);
         mainButton.setGravity(Gravity.CENTER);
@@ -687,43 +687,55 @@ public class GpuLabActivity extends Activity {
         return card;
     }
 
-    private LinearLayout buildRenderCard() {
-        LinearLayout card = panel();
-        LinearLayout head = rowBox();
-        add(head, text("3D 渲染跑分", 21, INK, true), 0, -2, 1);
-        TextView badge = text("预留", 11, 0xff51568a, true);
-        badge.setGravity(Gravity.CENTER);
-        badge.setPadding(dp(11), dp(4), dp(11), dp(4));
-        badge.setBackground(rounded(0xffe8eaf8, 12));
-        add(head, badge, -2, -2, 0);
-        addM(card, head, -1, -2, 0, 0, 0, 0, 3);
-        addM(card, text("独立的 3D 图形跑分题目，不计入一轮体检的五项算力分。",
-                12, SOFT, false), -1, -2, 0, 0, 0, 0, 7);
-        // 3D 渲染的预留位（先空着）：目前不创建渲染任务、不写结果、不计分。
-        // 后续接入时新增场景、离线渲染入口和结果字段，在这里替换成真实成绩行。
-        LinearLayout reserve = colBox();
-        reserve.setBackground(roundedStroke(0xfff3f5fb, 0xffd5dbef, 17));
-        reserve.setPadding(dp(16), dp(12), dp(16), dp(13));
-        LinearLayout scoreLine = rowBox();
-        LinearLayout state = colBox();
-        state.setGravity(Gravity.CENTER_VERTICAL);
-        add(state, text("测试状态", 11, MUTED, false), -1, -2, 0);
-        addM(state, text("待接入 · 尚未实现", 15, 0xff485783, true), -1, -2, 0, 0, 2, 0, 0);
-        add(scoreLine, state, 0, -2, 1);
-        LinearLayout score = colBox();
-        score.setGravity(Gravity.END);
-        add(score, text("渲染分", 11, MUTED, false), -2, -2, 0);
-        add(score, text("—", 31, 0xff7a85a8, true), -2, -2, 0);
-        add(scoreLine, score, -2, -2, 0);
-        add(reserve, scoreLine, -1, -2, 0);
-        TextView detail = text("预留题目 · 当前不执行任何 3D 渲染，也不生成占位分。后续接入场景、渲染负载与评分口径后，在这里显示成绩。",
-                11.5f, SOFT, false);
-        detail.setLineSpacing(dp(2), 1.12f);
-        addM(reserve, detail, -1, -2, 0, 0, 7, 0, 0);
-        addM(card, reserve, -1, -2, 0, 0, 9, 0, 0);
-        return card;
+    private TextView tideStatus;
+    private final TextView[][] choices=new TextView[4][];
+    private TextView runTide;
+    private void refreshTide(){
+        if(tideStatus==null)return;
+        SharedPreferences p=getSharedPreferences(TideActivity.PREF,0);
+        int[] selected=new int[4];
+        for(int k=0;k<4;k++){
+            selected[k]=p.getInt("choice"+k,TideActivity.defaults[k]);
+            for(int j=0;j<choices[k].length;j++){
+                TextView item=choices[k][j];boolean on=j==selected[k];
+                item.setBackground(rounded(on?0xff185a53:0xffecf1ef,12));item.setTextColor(on?0xffffffff:0xff38534f);
+            }
+        }
+        int best=p.getInt(selected[1]+"-"+selected[2]+"-"+(selected[0]==1),0);
+        tideStatus.setText(selected[3]!=0?"持续压测  ·  不计分，按设定时长结束":best>0?"同规格最佳   "+best+" 分":"固定 360 帧    /    独立计分");
+        runTide.setText(selected[3]==0?"开始 3D 跑分    ›":"开始 "+TideActivity.seconds[selected[3]]+" 秒压测    ›");
     }
-
+    private void openTide(boolean run){
+        if(busy){Toast.makeText(this,"请先结束当前算力测试",Toast.LENGTH_SHORT).show();return;}
+        startActivity(new Intent(this,TideActivity.class).putExtra("run",run));
+    }
+    private LinearLayout buildRenderCard() {
+        LinearLayout card=panel(),launch=colBox();
+        launch.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff102830,0xff205358,0xff965445}));
+        ((GradientDrawable)launch.getBackground()).setCornerRadius(dp(20));
+        launch.setPadding(dp(18),dp(14),dp(18),dp(14));
+        add(launch,text("3D 渲染跑分     /     TIDAL ARRAY",12,0xffadeddc,true),-1,-2,0);
+        addM(launch,text("潮汐环站",24,0xffffffff,true),-1,-2,0,0,5,0,3);
+        tideStatus=text("",13,0xffffe7ce,false);add(launch,tideStatus,-1,-2,0);
+        addM(card,launch,-1,-2,0,0,0,0,7);
+        String[][] labels={{"OpenGL ES 3.0","Vulkan Ray Query"},TideActivity.presets,{"关闭","反射","反射＋阴影","三重重载"},{"跑分","30 秒","60 秒","3 分钟","5 分钟"}};
+        String[] caption={"接口","画质","光追","模式"};
+        for(int k=0;k<4;k++){
+            LinearLayout line=rowBox();line.setGravity(Gravity.CENTER_VERTICAL);add(line,text(caption[k],12,SOFT,true),dp(44),-2,0);
+            choices[k]=new TextView[labels[k].length];
+            for(int j=0;j<labels[k].length;j++){
+                int row=k,col=j;TextView b=text(labels[k][j],12,INK,true);choices[k][j]=b;b.setGravity(Gravity.CENTER);
+                b.setOnClickListener(v->{getSharedPreferences(TideActivity.PREF,0).edit().putInt("choice"+row,col).apply();refreshTide();});
+                addM(line,b,0,dp(37),1,2,2,2,2);
+            }
+            add(card,line,-1,-2,0);
+        }
+        LinearLayout bottom=rowBox();
+        TextView preview=text("预览场景",14,INK,true);preview.setGravity(Gravity.CENTER);preview.setBackground(rounded(0xffdcece5,15));preview.setOnClickListener(v->openTide(false));
+        addM(bottom,preview,0,dp(44),1,0,7,6,0);runTide=text("开始 3D 跑分",15,0xff11342d,true);runTide.setGravity(Gravity.CENTER);runTide.setBackground(rounded(0xff94eac6,15));runTide.setOnClickListener(v->openTide(true));addM(bottom,runTide,0,dp(44),2,0,7,0,0);add(card,bottom,-1,-2,0);
+        addM(card,text("光追档位控制二次光线。OpenGL 用着色器求交，Vulkan 需 Ray Query。两种接口分开计分。",11,SOFT,false),-1,-2,0,0,6,0,0);
+        refreshTide();return card;
+    }
     private void showIntro() {
         new AlertDialog.Builder(this).setTitle("测试内容介绍")
                 .setMessage(INTRO_TEXT)
@@ -1375,7 +1387,7 @@ public class GpuLabActivity extends Activity {
         heroNumber.setTextSize(48);
         heroUnit.setText("GFLOPS");
         heroLabel.setText("FP32 单精度实测峰值");
-        heroSub.setText("5 项实测 · 约 15 秒 · 独立 3D 渲染预留");
+        heroSub.setText("5 项实测 · 约 15 秒 · 独立 3D 渲染");
         dial.setAccent(ORANGE);
         dial.setState(0, "待命", "5 项基准");
     }

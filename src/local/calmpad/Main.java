@@ -83,13 +83,17 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_three_ring_v2",false)){
    pref.edit().putBoolean("compact",true).putBoolean("fps_window",true).putInt("scale",80).remove("fps_scale").putBoolean("hud_three_ring_v2",true).apply();
   }
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(32);
+  if(!pref.contains("hud_window"))pref.edit().putBoolean("hud_window",true).apply();
+  if(!pref.getBoolean("hud_scene_transparent_v1",false)){
+   pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
+  }
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(38);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
   LinearLayout top=box(false);status=button("连接 Shizuku",DARK,-1,v->connect(true));
-  String[] labels={"功能","概览","应用","进程","方案","详细监测","监测","设置","记录"};
-  int[] targets={6,0,1,2,3,4,5,-1,-2};
+  String[] labels={"功能","概览","应用","进程","方案","监测","设置","记录"};
+  int[] targets={6,0,1,2,3,5,-1,-2};
   int widthDp=getResources().getConfiguration().screenWidthDp;
   boolean small=widthDp<650;
   if(!small){
@@ -98,7 +102,7 @@ public class Main extends Activity {
   }
   for(int n=0;n<labels.length;n++){
    int k=targets[n];
-   if(k==4&&!small){
+   if(k==5&&!small){
     add(top,new View(this),0,1,1,0);
     if(widthDp>=1100){
      TextView ignite=button("算力测试",0xffffaa63,0xff143b33,v->{GpuLabActivity.bridge=api;startActivity(new Intent(Main.this,GpuLabActivity.class));});
@@ -138,8 +142,8 @@ public class Main extends Activity {
    for(int j=0;j<5;j++){int k=j;add(bar,tabs[j]=button(names[j],BG,INK,v->{tab=k;chosen.clear();filter();}),0,39,1,2);}
   add(main,bar,-1,-2,0,0);
   list=new ListView(this);list.setDivider(null);list.setDividerHeight(d(6));list.setAdapter(adapter=new Rows());
-  add(main,list,-1,0,1,4);pages=new FrameLayout(this);dashboard();tasksPage();scenes=new ScrollView(this);scenes.addView(sceneRoot=box(true));
-  board=new Board(this);pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);pages.addView(overview);lab=new Lab(this);pages.addView(lab.scroll);hub=new FeatureHub(this);pages.addView(hub);keepAlivePage();add(root,pages,-1,0,1,0);go(0);
+  add(main,list,-1,0,1,4);pages=new FrameLayout(this);tasksPage();scenes=new ScrollView(this);scenes.addView(sceneRoot=box(true));
+  board=new Board(this);pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);lab=new Lab(this);pages.addView(lab.scroll);hub=new FeatureHub(this);pages.addView(hub);keepAlivePage();add(root,pages,-1,0,1,0);go(0);
   layout();setContentView(root);
   search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){chosen.clear();filter();}public void afterTextChanged(Editable e){}});
   Shizuku.addBinderReceivedListenerSticky(arrived);Shizuku.addRequestPermissionResultListener(permit);Shizuku.addBinderDeadListener(died);
@@ -153,7 +157,7 @@ public class Main extends Activity {
   add(body,scroll,wide?347:-1,wide?-1:Math.min(265,getResources().getConfiguration().screenHeightDp/3),0,3);
  }
  public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);layout();}
- void help(){report("使用说明","先启动 Shizuku 的 ADB 模式并授权，重启后通常需要重新启动服务。\n\n应用页支持按状态筛选、按占用或名称排序；全选只覆盖当前筛选内未保护的第三方应用。「保护」可把应用排除出清理、强停等破坏性批量操作，关键组件自动受保护。轻点应用多选，长按打开系统详情。点行内「保活」可为指定应用申请后台保活，新的「保活名单」筛选可直接查看；保活是逐应用的主动操作，不受「保护」标记阻止。\n\n「一键清理」会自动列出运行中且未保护的应用，确认后只请求释放内存（am kill），不强行停止，也不会动系统进程。\n\n限制后台通过系统 AppOps 持续生效，可能延迟通知。恢复限制只撤销本工具保存过的策略。卸载或清除帧迹数据前请先恢复。\n\n「后台保活」会为指定应用允许后台运行并加入系统电池优化（Doze）白名单。如果应用原本由帧迹「限制后台」，保活会替代这项限制；取消保活会移除帧迹添加的白名单、恢复后台策略，并保留可恢复的原限制记录。保活前系统已有的白名单不会被移除。荣耀的「应用启动管理」和厂商省电策略独立于这两项；可从保活确认框进入系统启动管理，进一步允许自启动和后台活动。没有 Root，无法保证应用永不被系统回收。\n\n「强制编译」在功能中心的应用与系统分组打开，也可从功能中心搜索。清单列出除输入法、桌面、共享 UID 等关键组件外的第三方应用，支持多选、「全选 / 清空」；受保护但非关键的应用也可以编译。确认后逐个执行 ART speed 编译，并跳到应用页显示进度。编译会影响后续启动速度，不清数据、不强停，但可能耗时、占用存储并发热，请保持供电。\n\n释放内存请求系统回收可安全结束的进程，系统可能保留重要进程。强停可能中断任务。清缓存只清理存储缓存，无法恢复。\n\n算力测试的一轮体检完成后会按五项实测生成「帧迹算力分」，并同时显示、保存「本次」和「最高」分数；原始成绩和算力分写入测试档案，重启应用仍可查看最近 20 条中的最近 4 条。算力分只用于一轮体检，烤机采用自定义内核和时长，不混入综合分。一轮体检目前仍执行五项；3D 渲染是独立的预留跑分题，暂不执行、不计分。稳定烤机可选 30 / 60 / 180 秒、自定义 5–3600 秒或永续模式；永续会持续运行到手动停止。\n\n进程页可按全部、应用、系统、受保护筛选，点击列头按进程、CPU、内存或 PID 排序。点击进程查看父子关系和同应用进程组；系统进程只读，强停整组前会再次确认。RSS 是驻留内存之和，共享页可能重复计算。");}
+ void help(){report("使用说明","先启动 Shizuku 的 ADB 模式并授权，重启后通常需要重新启动服务。\n\n应用页支持按状态筛选、按占用或名称排序；全选只覆盖当前筛选内未保护的第三方应用。「保护」可把应用排除出清理、强停等破坏性批量操作，关键组件自动受保护。轻点应用多选，长按打开系统详情。点行内「保活」可为指定应用申请后台保活，新的「保活名单」筛选可直接查看；保活是逐应用的主动操作，不受「保护」标记阻止。\n\n「一键清理」会自动列出运行中且未保护的应用，确认后只请求释放内存（am kill），不强行停止，也不会动系统进程。\n\n限制后台通过系统 AppOps 持续生效，可能延迟通知。恢复限制只撤销本工具保存过的策略。卸载或清除帧迹数据前请先恢复。\n\n「后台保活」会为指定应用允许后台运行并加入系统电池优化（Doze）白名单。如果应用原本由帧迹「限制后台」，保活会替代这项限制；取消保活会移除帧迹添加的白名单、恢复后台策略，并保留可恢复的原限制记录。保活前系统已有的白名单不会被移除。荣耀的「应用启动管理」和厂商省电策略独立于这两项；可从保活确认框进入系统启动管理，进一步允许自启动和后台活动。没有 Root，无法保证应用永不被系统回收。\n\n「强制编译」在功能中心的应用与系统分组打开，也可从功能中心搜索。清单列出除输入法、桌面、共享 UID 等关键组件外的第三方应用，支持多选、「全选 / 清空」；受保护但非关键的应用也可以编译。确认后逐个执行 ART speed 编译，并跳到应用页显示进度。编译会影响后续启动速度，不清数据、不强停，但可能耗时、占用存储并发热，请保持供电。\n\n释放内存请求系统回收可安全结束的进程，系统可能保留重要进程。强停可能中断任务。清缓存只清理存储缓存，无法恢复。\n\n算力测试的一轮体检完成后会按五项实测生成「帧迹算力分」，并同时显示、保存「本次」和「最高」分数；原始成绩和算力分写入测试档案，重启应用仍可查看最近 20 条中的最近 4 条。算力分只用于一轮体检，烤机采用自定义内核和时长，不混入综合分。一轮体检目前仍执行五项；3D 渲染「潮汐环站」独立计分。稳定烤机可选 30 / 60 / 180 秒、自定义 5–3600 秒或永续模式；永续会持续运行到手动停止。\n\n进程页可按全部、应用、系统、受保护筛选，点击列头按进程、CPU、内存或 PID 排序。点击进程查看父子关系和同应用进程组；系统进程只读，强停整组前会再次确认。RSS 是驻留内存之和，共享页可能重复计算。");}
 
  void memory(){
   ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(info);
@@ -259,7 +263,7 @@ public class Main extends Activity {
    Drawable small=new BitmapDrawable(getResources(),b);icons.put(p,small);return small;
   }catch(Exception e){return null;}
  }
- protected void onResume(){super.onResume();live=true;status.removeCallbacks(follow);status.post(follow);syncFloat();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();else tick();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);}
+ protected void onResume(){super.onResume();live=true;status.removeCallbacks(follow);status.post(follow);syncFloat();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);}
  class Rows extends BaseAdapter {
   public int getCount(){return shown.size();}
   public Item getItem(int n){return shown.get(n);}
@@ -455,26 +459,10 @@ public class Main extends Activity {
   ArrayList<Item> keepShown=new ArrayList<>();
   EditText keepSearch;
   TextView keepCount;
- ScrollView overview,scenes;
+ ScrollView scenes;
  LinearLayout taskPage,sceneRoot;
- TextView[] nav=new TextView[4],metric=new TextView[8],caption=new TextView[8];
- int page,round;boolean live,reading;
- long prevSum,prevIdle,energy=-1,stamp;
- PowerMonitor gpu;
- TextView freq,probe,taskCount;
- Chart[] charts=new Chart[2];
- class Chart extends View{
-  float[] v=new float[60];int size;Paint paint=new Paint(1);
-  Chart(){super(Main.this);}
-  void push(float x){if(size==60){System.arraycopy(v,1,v,0,59);size--;}v[size++]=Math.min(1,Math.max(0,x));invalidate();}
-  protected void onDraw(Canvas c){
-   float w=getWidth()-d(10),h=getHeight()-d(12);paint.setStrokeWidth(d(1));paint.setColor(0x33ffffff);
-   for(int i=0;i<4;i++)c.drawLine(d(4),d(6)+h*i/3,w+d(4),d(6)+h*i/3,paint);
-   paint.setColor(0xffabffe7);paint.setStrokeWidth(d(2));float px=0,py=0;
-   for(int j=0;j<size;j++){float x=d(4)+w*(60-size+j)/59,y=d(6)+(1-v[j])*h;if(j>0)c.drawLine(px,py,x,y,paint);px=x;py=y;}
-   if(size>0)c.drawCircle(px,py,d(4),paint);
-  }
- }
+ int page;boolean live,probing;
+ TextView taskCount;
  LinearLayout panel(int bg){
   LinearLayout x=box(true);x.setBackground(shape(bg,19));x.setPadding(d(16),d(13),d(16),d(13));return x;
  }
@@ -494,8 +482,9 @@ public class Main extends Activity {
    }).setNegativeButton("取消",null).show();return;
   }
    boolean rec=requestRecording;
+   if(!pref.getBoolean("hud_window",true)&&!pref.getBoolean("fps_window",true))pref.edit().putBoolean("hud_window",true).putBoolean("fps_window",true).apply();
    FloatMeter.remote=api;startForegroundService(new Intent(this,FloatMeter.class).setAction(rec?"record":"show"));requestRecording=false;
-   Toast.makeText(this,rec?"正在录制；长按悬浮条或单击帧率椭圆可停止":"轻点展开 / 收起，长按悬浮条录制；帧率椭圆可拖动、单击录制",Toast.LENGTH_SHORT).show();
+   Toast.makeText(this,rec?"正在录制；长按悬浮条或单击帧率浮标可停止":"轻点展开 / 收起，长按悬浮条录制；帧率浮标可拖动、单击录制",Toast.LENGTH_SHORT).show();
    status.postDelayed(this::syncFloat,400);
  }
  void syncFloat(){if(floatButton!=null)floatButton.setText(FloatMeter.active?"关闭悬浮窗":"开启悬浮窗");for(TabIcon i:iconsBar)if(i!=null)i.invalidate();}
@@ -537,95 +526,16 @@ public class Main extends Activity {
   add(side,button("操作说明与恢复方法",BG,SOFT,v->help()),-1,42,0,3);
  }
 
- void dashboard(){
-  overview=new ScrollView(this);LinearLayout root=box(true);overview.addView(root);spotlight(root);
-  LinearLayout h=box(false);add(h,txt("设备状态     "+Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE,17,INK,true),0,36,1,3);
-  add(h,txt("前台每 2 秒采样",12,SOFT,false),-2,36,0,3);add(root,h,-1,40,0,5);
-  String[] labels={"CPU 使用率","可用内存","GPU 功耗","GPU 温度","电池温度","屏幕刷新率","交换空间已用","存储空间可用"};
-  int cols=getResources().getConfiguration().screenWidthDp>850?3:2;for(int k=0;k<1+6/cols;k++){
-   LinearLayout row=box(false);
-   for(int j=k==0?0:2+(k-1)*cols;j<2+k*cols;j++){
-    boolean big=k==0;LinearLayout card=panel(big?(j==0?DARK:0xff245e78):WHITE);
-    add(card,txt(labels[j],14,big?MINT:SOFT,true),-1,22,0,0);
-    add(card,metric[j]=txt("—",big?30:24,big?-1:INK,true),-1,big?46:37,0,0);
-    if(big)add(card,charts[j]=new Chart(),-1,59,0,0);
-    add(card,caption[j]=txt("等待采样",12,big?0xffedefff:SOFT,false),-1,24,0,0);caption[j].setSingleLine();
-    add(row,card,0,-2,1,5);
-   }
-   add(root,row,-1,-2,0,0);
-   if(k==0){
-    LinearLayout line=box(false);line.setBackground(shape(0xfffce4d8,16));line.setPadding(d(14),d(9),d(10),d(9));
-    add(line,freq=txt("GPU 频率   ·   按需采集变频事件",15,INK,true),0,-2,1,2);
-    add(line,probe=button("采样 2.25 秒",DARK,-1,v->trace()),113,42,0,2);add(root,line,-1,-2,0,5);
-   }
-  }
-  add(root,txt("悬浮窗按前台画面估算 FPS。静止画面或不支持的应用会显示横线。GPU 温度取当前最高值。",12,SOFT,false),-1,-2,0,8);
-  if(Build.VERSION.SDK_INT>=35)try{
-   getSystemService(android.os.health.SystemHealthManager.class).getSupportedPowerMonitors(getMainExecutor(),ms->{
-    for(PowerMonitor p:ms)if(p.getName().toLowerCase(Locale.ROOT).contains("gpu")){gpu=p;if(p.getType()==PowerMonitor.POWER_MONITOR_TYPE_MEASUREMENT)break;}
-   });
-  }catch(Exception ignored){}
- }
  void trace(){
-  if(api==null){connect(true);return;}probe.setEnabled(false);freq.setText("采集中   ·   可滑动页面触发渲染");probe.setText("采集中…");
+  if(api==null){connect(true);return;}probing=true;
   worker.execute(()->{
    String result="本次没有变频事件，请重试";
    try{String[] a=api.call(11,"",0).split(" ");if(a.length==3&&!a[0].equals("0"))result="GPU 最近 "+Long.parseLong(a[1])/1000+" MHz   ·   峰值 "+Long.parseLong(a[2])/1000+" MHz   ·   "+a[0]+" 次   "+android.text.format.DateFormat.format("HH:mm:ss",System.currentTimeMillis());else if(a.length!=3)result="设备未返回频率数据";}catch(Exception ignored){}
-   String message=result;runOnUiThread(()->{probe.setEnabled(true);probe.setText("重新采样");freq.setText(message);board.clock=message.startsWith("GPU 最近 ")?message.substring(7).split("   ")[0]+"   ·   "+message.substring(message.length()-8):"未捕获变频，点按重试";board.invalidate();});
+   String message=result;runOnUiThread(()->{probing=false;board.clock=message.startsWith("GPU 最近 ")?message.substring(7).split("   ")[0]+"   ·   "+message.substring(message.length()-8):"未捕获变频，点按重试";board.invalidate();});
   });
- }
- void watts(){
-  if(gpu==null){caption[2].setText("系统未提供 GPU 电量计");return;}
-  try{getSystemService(android.os.health.SystemHealthManager.class).getPowerMonitorReadings(Collections.singletonList(gpu),getMainExecutor(),new OutcomeReceiver<PowerMonitorReadings,RuntimeException>(){
-    public void onResult(PowerMonitorReadings r){
-     long t=r.getTimestampMillis(gpu),e=r.getConsumedEnergy(gpu);
-     if(e<=0||t<=0){metric[2].setText("不可用");caption[2].setText("系统未提供有效能耗");energy=-1;return;}
-     if(energy>=0&&t>stamp&&e>energy){
-      metric[2].setText(fmt("%.3f W",(e-energy)/1000./(t-stamp)));
-      caption[2].setText(fmt("%.1f 秒均值  ·  ",(t-stamp)/1000.)+gpu.getName());
-     }else if(energy>=0&&e==energy&&t>stamp){metric[2].setText("—");caption[2].setText("系统能耗计未变化");}else if(energy<0||e<energy){metric[2].setText("—");caption[2].setText("等待第二次有效读数");}
-     energy=e;stamp=t;
-    }
-    public void onError(RuntimeException e){caption[2].setText("功耗读取受限");metric[2].setText("—");}
-   });}catch(Exception ignored){caption[2].setText("功耗读取受限");}
  }
  String fmt(String f,double x){return String.format(Locale.US,f,x);}
- void tick(){
-  if(!live||page!=4)return;syncFloat();
-  status.removeCallbacks(loop);status.postDelayed(loop,Sample.interval(pref,2000));
-  ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(m);
-  metric[1].setText(fmt("%.2f GiB",m.availMem/1073741824.));caption[1].setText(fmt("物理内存  %.2f GiB",m.totalMem/1073741824.));charts[1].push((float)m.availMem/m.totalMem);
-  Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-  if(b!=null){metric[4].setText(fmt("%.1f °C",b.getIntExtra("temperature",0)/10.));caption[4].setText("电量 "+b.getIntExtra("level",0)+"%   ·   "+b.getIntExtra("voltage",0)+" mV");}
-  metric[5].setText(fmt("%.0f Hz",getDisplay().getRefreshRate()));caption[5].setText("当前显示模式 · 非游戏帧率");
-  StatFs fs=new StatFs(getFilesDir().getPath());metric[7].setText(fmt("%.1f GiB",fs.getAvailableBytes()/1073741824.));caption[7].setText(fmt("数据分区共 %.1f GiB",fs.getTotalBytes()/1073741824.));
-  watts();IBridge a=api;if(a==null||reading||busy){if(a==null)caption[0].setText("请连接 Shizuku");return;}
-  reading=true;boolean temp=round++%3==0;
-  worker.execute(()->{
-   try{
-    String[] raw=a.call(8,"",0).split("\n");String data=temp?a.call(10,"",0):"";
-    int current=data.indexOf("Current temperatures from HAL:");
-    String thermal=current<0?"":data.substring(current).split("Current cooling devices",2)[0];
-    runOnUiThread(()->{try{
-     String[] c=raw[0].trim().split("\\s+");long sum=0;for(int j=1;j<=8;j++)sum+=Long.parseLong(c[j]);long idle=Long.parseLong(c[4])+Long.parseLong(c[5]);
-     if(prevSum!=0&&sum>prevSum){double load=Math.max(0,1-(idle-prevIdle)*1./(sum-prevSum));metric[0].setText(fmt("%.1f %%",100*load));charts[0].push((float)load);}
-     prevSum=sum;prevIdle=idle;
-     String clocks="";for(String clock:raw[1].trim().split("\\s+"))if(clock.matches("\\d+"))clocks+=fmt("%.2f GHz   ",Double.parseDouble(clock)/1000000);
-     caption[0].setText(clocks.isEmpty()?"CPU 集群频率不可用":clocks);
-     long total=number(raw[2],"SwapTotal"),free=number(raw[2],"SwapFree");
-     metric[6].setText(fmt("%.2f GiB",(total-free)/1048576.));caption[6].setText(fmt("逻辑容量 %.1f GiB",total/1048576.));
-    }catch(Exception ignored){caption[0].setText("CPU 数据不可用");}
-    if(temp){
-     java.util.regex.Matcher mt=java.util.regex.Pattern.compile("mValue=([0-9.]+), mType=1, mName=GPU").matcher(thermal);
-     float high=-1;int n=0;while(mt.find()){high=Math.max(high,Float.parseFloat(mt.group(1)));n++;}
-     metric[3].setText(n==0?"—":fmt("%.1f °C",high));caption[3].setText(n+" 个 GPU 传感器 · 每 6 秒刷新");
-    }});
-   }catch(Exception ignored){}finally{runOnUiThread(()->reading=false);}
-  });
- }
- long number(String s,String k){java.util.regex.Matcher m=java.util.regex.Pattern.compile(k+":\\s+(\\d+)").matcher(s);return m.find()?Long.parseLong(m.group(1)):0;}
- Runnable loop=()->tick();
- protected void onPause(){energy=-1;prevSum=0;live=false;status.removeCallbacks(loop);procHandler.removeCallbacks(procTick);super.onPause();}
+ protected void onPause(){live=false;procHandler.removeCallbacks(procTick);super.onPause();}
 
  static class Proc{int pid,parent,uid,kb;String name,state;double cpuTime=-1,cpu=-1;}
  ArrayList<Proc> procs=new ArrayList<>(),visible=new ArrayList<>();
@@ -841,7 +751,7 @@ public class Main extends Activity {
   }
  }
 
- Board board;FeatureHub hub;TabIcon[] iconsBar=new TabIcon[9];
+ Board board;FeatureHub hub;TabIcon[] iconsBar=new TabIcon[8];
  void launchScene(){
   try{
    Intent i=getPackageManager().getLaunchIntentForPackage("com.omarea.vtools");if(i==null)throw new IllegalStateException();
@@ -850,14 +760,14 @@ public class Main extends Activity {
  }
  void settings(){
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","打开 Scene","操作记录","使用说明"};
- new AlertDialog.Builder(this).setTitle("帧迹  3.8.9").setItems(menu,(dialog,n)->{
+ new AlertDialog.Builder(this).setTitle("帧迹  3.9.5").setItems(menu,(dialog,n)->{
    switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:launchScene();break;case 3:report("操作记录",pref.getString("log","暂无记录"));break;case 4:help();break;}
   }).show();
  }
  void go(int n){
-  page=n;for(int j=0;j<pages.getChildCount();j++)pages.getChildAt(j).setVisibility(j==n?View.VISIBLE:View.GONE);
+  page=n;for(int j=0;j<pages.getChildCount();j++)pages.getChildAt(j).setVisibility((j<4?j:j+1)==n?View.VISIBLE:View.GONE);
   for(TabIcon i:iconsBar)if(i!=null)i.invalidate();
-  if(n==5)lab.home();else if(n==0)board.update();else if(n==4){energy=-1;prevSum=0;round=0;tick();}else if(n==1)memory();else if(n==2)loadProc();else if(n==3)sceneList();else if(n==6&&hub!=null)hub.scrollTo(0,0);else if(n==7)renderKeepPage();
+  if(n==5)lab.home();else if(n==0)board.update();else if(n==1)memory();else if(n==2)loadProc();else if(n==3)sceneList();else if(n==6&&hub!=null)hub.scrollTo(0,0);else if(n==7)renderKeepPage();
  }
  protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(req==91&&res==RESULT_OK&&data!=null&&data.getData()!=null)lab.export(data.getData());}
  @Override public void onBackPressed(){if(page==5&&lab.root.getChildCount()>0&&!lab.atHome)lab.home();else if(page==7)go(6);else if(page!=0)go(0);else super.onBackPressed();}

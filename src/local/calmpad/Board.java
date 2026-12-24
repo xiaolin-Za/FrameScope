@@ -166,7 +166,7 @@ final class Board extends View{
  }
  void graphics(){
   box(765,257,1187,481,25,0xffffe8da);strong("图形处理器",791,291,19,ink);
-  box(1051,275,1163,308,17,0xfffffaf6);mid(a.probe.isEnabled()?"采样频率  ›":"采样中…",1107,291,14,coral,true);
+  box(1051,275,1163,308,17,0xfffffaf6);mid(!a.probing?"采样频率  ›":"采样中…",1107,291,14,coral,true);
   l(renderer,791,321,14,0xff795944);
   strong(percent(gpu),790,366,32,ink);strong(gt<0?"—":fmt("%.1f°C",gt),991,366,32,ink);
   long age=(SystemClock.elapsedRealtime()-gpuAt)/1000;
@@ -176,10 +176,10 @@ final class Board extends View{
  }
  void device(){
   box(765,497,1187,696,25,snow);
-  strong("电池与设备",791,530,19,ink);right("查看详情  ›",1160,530,15,green);
+  strong("电池与设备",791,530,19,ink);right(Math.round(a.getDisplay().getRefreshRate())+" Hz   ·   监测  ›",1160,530,15,green);
   l("电池",791,568,14,sub);right(batt+"     "+btemp,1160,568,15,ink);
    l("充放功率",791,601,14,sub);right(power,1160,601,15,ink);
-  l("设备",791,634,14,sub);right(Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE,1160,634,15,ink);
+  l(Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE,791,634,14,sub);right(fmt("可用存储  %.1f GiB",new android.os.StatFs(a.getFilesDir().getPath()).getAvailableBytes()/1073741824.),1160,634,14,ink);
   l("开机时长",791,667,14,sub);right(uptime,1160,667,15,ink);
  }
  boolean tall;
@@ -203,10 +203,10 @@ final class Board extends View{
  public boolean performClick(){
   super.performClick();float x=x0/sx,y=y0/sy;
   if(a.api==null){a.connect(true);return true;}
-  if(tall?y<705:x<758){a.go(y<380?4:2);}
-  else if(tall?y>1015:y>490)a.go(4);
+  if(tall?y<705:x<758){a.go(2);}
+  else if(tall?y>1015:y>490)a.go(5);
   else if(tall?x<378:y<250)a.go(1);
-  else if(a.probe.isEnabled()){clock="采样中…";invalidate();a.trace();}
+  else if(!a.probing){clock="采样中…";invalidate();a.trace();}
   return true;
  }
 }

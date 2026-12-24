@@ -34,8 +34,6 @@ final class FeatureHub extends ScrollView {
                                 true, this::openGpuLab),
                         new Item("概览", "处理器、内存、电池与实时看板", "览", 0xff0b7467,
                                 () -> a.go(0)),
-                        new Item("详细监测", "CPU、内存、温度与功耗曲线", "详", 0xff427ca6,
-                                () -> a.go(4)),
                         new Item("监测工作台", "悬浮窗、采样与外观集中设置", "台", 0xff71639e,
                                 () -> a.go(5))),
                 new Section("监测与悬浮", 0xff0b7467,

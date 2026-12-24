@@ -15,17 +15,17 @@ public class Hud extends View{
      if(svc.root==Hud.this&&!move&&!longFired){prefs.edit().putBoolean("compact",!mini).apply();configure();svc.fit();}
      return true;
     }
-    @Override public boolean onDoubleTap(MotionEvent e){if(svc.root==Hud.this)svc.stopSelf();return true;}
+    @Override public boolean onDoubleTap(MotionEvent e){if(svc.root==Hud.this)post(svc::closeHud);return true;}
    });
    configure();
   }
  void configure(){
   long mask=prefs.getLong("fields",Sample.DEFAULT);n=0;for(int j=0;j<fields.length;j++)if((mask&(1L<<j))!=0)fields[n++]=j;
   if(n==0)fields[n++]=0;
-  int lead=prefs.getInt("primary",0);for(int k=0;k<n;k++)if(fields[k]==lead){System.arraycopy(fields,0,fields,1,k);fields[0]=lead;break;}hero=fields[0];mini=prefs.getBoolean("compact",false);proc=prefs.getBoolean("process",false);thread=prefs.getBoolean("thread",false);
+  int lead=prefs.getInt("primary",0);for(int k=0;k<n;k++)if(fields[k]==lead){System.arraycopy(fields,0,fields,1,k);fields[0]=lead;break;}hero=fields[0];mini=prefs.getBoolean("compact",true);proc=prefs.getBoolean("process",false);thread=prefs.getBoolean("thread",false);
   alpha=prefs.getInt("opacity",75)/100f;
-  w=mini?278:272;
-  h=mini?72:88+((n-1+1)/2)*33+(proc?85:0)+(thread?85:0)+10;
+  w=mini?199:272;
+  h=mini?87:88+((n-1+1)/2)*33+(proc?85:0)+(thread?85:0)+10;
   Rect bounds=svc.wm.getMaximumWindowMetrics().getBounds();
   scale=Math.min(getResources().getDisplayMetrics().density*prefs.getInt("scale",100)/100f,Math.min((bounds.width()-12)/w,(bounds.height()-svc.dp(60))/h));
   int newW=(int)Math.ceil(w*scale),newH=(int)Math.ceil(h*scale);
@@ -46,19 +46,26 @@ public class Hud extends View{
   }
   void drawCenter(Canvas c,String s,float x,float y,float size,int color){
    p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",0));float baseline=y-(p.ascent()+p.descent())/2;
-   p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(Math.min(2.2f,Math.max(1f,size*0.09f)));p.setColor(0xff081019);c.drawText(s,x,baseline,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(Math.min(1.6f,Math.max(0.7f,size*0.07f)));p.setColor(0xff081019);c.drawText(s,x,baseline,p);
    p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(s,x,baseline,p);
   }
-  void gauge(Canvas c,float cx,String label,String value,String sub,float load,int tint,int valueColor,int subColor){
-   float r=25.5f;gaugeRect.set(cx-r,36-r,cx+r,36+r);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3.8f);p.setStrokeCap(Paint.Cap.ROUND);
-   p.setColor(0xff596c80);c.drawArc(gaugeRect,0,360,false,p);
-   float k=Float.isFinite(load)?Math.max(0f,Math.min(100f,load)):0f;
-   if(k>0){p.setColor(tint);c.drawArc(gaugeRect,-90,k*3.6f,false,p);}
-   p.setStrokeCap(Paint.Cap.BUTT);
-   drawCenter(c,label,cx,23,8.2f,dim);
-   drawCenter(c,value,cx,36.5f,15.5f,valueColor);
-   if(sub!=null)drawCenter(c,sub,cx,48.5f,8.4f,subColor);
+  void miniText(Canvas c,String s,float x,float y,float size){
+   p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(size);
+   if(p.measureText(s)>59)p.setTextSize(59*size/p.measureText(s));
+   float baseline=y-(p.ascent()+p.descent())/2;
+   p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(Math.max(.75f,size*.075f));p.setColor(0xff20272e);c.drawText(s,x,baseline,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);c.drawText(s,x,baseline,p);
+  }
+  void ring(Canvas c,int j,String caption,String value,float amount,int color){
+   float x=36+63.5f*j;
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(7f);p.setStrokeCap(Paint.Cap.ROUND);
+   p.setColor(0xff20272e);p.setStrokeWidth(9f);c.drawCircle(x,36,22.5f,p);
+   p.setStrokeWidth(7f);
+   p.setColor(0xffababaa);c.drawCircle(x,36,22.5f,p);
+   if(Float.isFinite(amount)&&amount>0){
+    gaugeRect.set(x-22.5f,13.5f,x+22.5f,58.5f);p.setColor(color);c.drawArc(gaugeRect,-90,3.6f*Math.min(100,amount),false,p);
+   }
+   p.setStrokeCap(Paint.Cap.BUTT);miniText(c,caption,x,36.6f,12);miniText(c,value,x,72.5f,9.3f);
   }
  void push(Sample s){
   long now=android.os.SystemClock.elapsedRealtime();
@@ -77,12 +84,12 @@ public class Hud extends View{
   }
   sample=s;if(count==48){System.arraycopy(hist,1,hist,0,47);count--;}hist[count++]=s.v[hero];invalidate();
  }
- void drawText(Canvas c,String str,float x,float y,float size,int color,boolean right){
-  p.setTextSize(size);p.setTextAlign(right?Paint.Align.RIGHT:Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",0));float baseline=y-(p.ascent()+p.descent())/2;
-  p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(Math.min(2.2f,Math.max(1f,size*0.09f)));p.setColor(0xff081019);c.drawText(str,x,baseline,p);
-  p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(str,x,baseline,p);
- }
-  final int dim=0xffb6c3d1,white=0xfff7fafc,mint=0xff7df2b1,warm=0xffff9d72;
+  void drawText(Canvas c,String str,float x,float y,float size,int color,boolean right){
+   p.setTextSize(size);p.setTextAlign(right?Paint.Align.RIGHT:Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",0));float baseline=y-(p.ascent()+p.descent())/2;
+   p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(Math.min(1.6f,Math.max(0.7f,size*0.07f)));p.setColor(0xff081019);c.drawText(str,x,baseline,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(str,x,baseline,p);
+  }
+   final int dim=0xffe3e4e1,white=0xffffffff,mint=0xff63d693,warm=0xffffa078;
  boolean hot(int id){return id>=6&&id<=8&&alarms[id-6];}
  String alarmLabel(){
   int pick=-1;float worst=0;int total=0;
@@ -94,57 +101,42 @@ public class Hud extends View{
   return "高温 "+ThermalAlerts.shortName(pick+6)+" "+ThermalAlerts.formatTemperature(sample.v[pick+6])+(total>1?" +"+(total-1):"");
  }
  void rank(Canvas c,float y,String label,String data){
-  p.setColor(0xff4d6074);c.drawRect(13,y,w-13,y+1,p);drawText(c,label,14,y+14,11,mint,false);
+  p.setColor(0xffb1b3af);c.drawRect(13,y,w-13,y+1,p);drawText(c,label,14,y+14,11,white,false);
   if(data.isEmpty())drawText(c,"等待有效样本",14,y+36,11,dim,false);
   int j=0;for(String row:data.split("\n")){String[] q=row.split("\t");if(q.length!=2)continue;
    c.save();c.clipRect(12,y+23,w-63,y+84);drawText(c,q[0],14,y+33+17*j,11,white,false);c.restore();drawText(c,q[1],w-14,y+33+17*j,11,dim,true);j++;}
  }
- protected void onDraw(Canvas c){
+  protected void onDraw(Canvas c){
   c.save();c.scale(scale,scale);
-  boolean rec=svc.file!=null;int accent=hot(8)||hot(6)||hot(7)?warm:mint;String alarm=alarmLabel();
+  boolean rec=svc.file!=null;int accent=hot(8)||hot(6)||hot(7)?warm:white;String alarm=alarmLabel();
   int a=(int)(255*alpha);
-  p.setStyle(Paint.Style.FILL);
-   p.setShader(new LinearGradient(0,0,w,h,
-    new int[]{Color.argb(a,61,72,86),Color.argb(a,24,31,41)},null,Shader.TileMode.CLAMP));
-   c.drawRoundRect(0,0,w,h,mini?24:17,mini?24:17,p);
-  p.setShader(null);
-  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);
-  p.setColor(accent==warm?0xffffb18a:0xff667b8f);
-   c.drawRoundRect(1,1,w-1,h-1,mini?24:17,mini?24:17,p);
-   if(mini){
-    float freq=cpuFreq(sample.v);
-    boolean freqOk=Float.isFinite(freq)&&freq>0;
-    gauge(c,37,"CPU",freqOk?String.format(Locale.US,"%.2f",freq/1000):"—",freqOk?"GHz":null,
-     sample.v[1],tempTint(sample.v[6],45f,85f),hot(6)?warm:white,hot(6)?warm:dim);
-    gauge(c,97,"GPU",Sample.value(2,sample.v[2]),Sample.value(7,sample.v[7]),
-     sample.v[2],tempTint(sample.v[7],45f,85f),hot(7)?warm:white,hot(7)?warm:dim);
-    gauge(c,157,"BAT",Sample.value(10,sample.v[10]),Sample.value(8,sample.v[8]),
-     sample.v[10],tempTint(sample.v[8],30f,50f),hot(8)?warm:white,hot(8)?warm:dim);
-    drawText(c,"功耗",190,27,12,dim,false);
-    float watts=Float.isFinite(sample.v[9])?Math.abs(sample.v[9]):Float.NaN;
-    drawText(c,Float.isFinite(watts)?(watts<0.005f?"<0.01 W":String.format(Locale.US,"%.2f W",watts)):"—",
-     190,49,20,accent,false);
-    if(rec){p.setStyle(Paint.Style.FILL);p.setColor(0xffff725d);c.drawCircle(w-20,18,4.2f,p);}
-   c.restore();return;
-  }else{
-   if(rec){p.setStyle(Paint.Style.FILL);p.setColor(0xffff725d);c.drawCircle(w-63,21,3.5f,p);}
-   drawText(c,rec?"长按停止":"长按录制",w-14,21,10,rec?0xffffb49a:dim,true);
+  if(mini){
+   p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(a,121,122,119));c.drawRoundRect(0,0,w,h,6,6,p);
+    float f=cpuFreq(sample.v);
+    ring(c,0,"CPU",Float.isFinite(f)?Math.round(f)+"MHz":"—",sample.v[1],hot(6)?warm:0xff63d693);
+    ring(c,1,"GPU","—",sample.v[2],hot(7)?warm:0xff63d693);
+    ring(c,2,Sample.value(10,sample.v[10])+(sample.v[13]>0?"+":""),Sample.value(8,sample.v[8]),sample.v[10],hot(8)?warm:0xff96c93d);
+   if(rec){p.setColor(0xffff553e);c.drawCircle(w-8,8,3.4f,p);}
+    c.restore();return;
+  }
+  p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(a,121,122,119));c.drawRoundRect(0,0,w,h,6,6,p);
+    if(rec){p.setStyle(Paint.Style.FILL);p.setColor(0xffff725d);c.drawCircle(w-63,21,3.5f,p);}
+   drawText(c,rec?"长按停止":"长按录制",w-14,21,10,rec?white:dim,true);
    long sec=(android.os.SystemClock.elapsedRealtime()-svc.start)/1000;
    String title=rec?String.format(Locale.US,"REC   %02d:%02d",sec/60,sec%60):"帧迹    /    "+(prefs.getInt("interval",0)==0?"默认":prefs.getInt("interval",0)+" ms");
    if(!alarm.isEmpty())title=alarm;
-    drawText(c,title,14,20,12,rec?0xffffb49a:accent,false);
+    drawText(c,title,14,20,12,accent,false);
    drawText(c,Sample.value(hero,sample.v[hero]),13,53,20,accent,false);drawText(c,Sample.titles[hero],14,75,10,dim,false);
    float max=1;for(int i=0;i<count;i++)if(Float.isFinite(hist[i]))max=Math.max(max,Math.abs(hist[i]));
-   p.setStrokeWidth(1);p.setColor(0xff4d6074);for(int k=0;k<3;k++)c.drawLine(135,43+17*k,256,43+17*k,p);
-   p.setStrokeWidth(1.7f);p.setColor(accent);
+   p.setStrokeWidth(1);p.setColor(0xffb1b3af);for(int k=0;k<3;k++)c.drawLine(135,43+17*k,256,43+17*k,p);
+   p.setStrokeWidth(1.7f);p.setColor(mint);
    for(int j=1;j<count;j++)if(Float.isFinite(hist[j])&&Float.isFinite(hist[j-1])){float x=255-(count-j-1)*2.5f;c.drawLine(x-2.5f,76-Math.abs(hist[j-1])/max*32,x,76-Math.abs(hist[j])/max*32,p);}
    for(int j=1;j<n;j++){int id=fields[j];float x=9+128*((j-1)%2),y=88+33*((j-1)/2);
-    p.setColor(0x13ffffff);c.drawRoundRect(x,y,x+125,y+30,7,7,p);drawText(c,Sample.titles[id],x+6,y+15,id>=23&&id<=30?9:10,dim,false);
+    p.setColor(0x26ffffff);c.drawRoundRect(x,y,x+125,y+30,7,7,p);drawText(c,Sample.titles[id],x+6,y+15,id>=23&&id<=30?9:10,dim,false);
     drawText(c,Sample.value(id,sample.v[id]),x+119,y+15,11,hot(id)?warm:white,true);}
    float y=89+(n/2)*33;
    if(proc){rank(c,y,"进程  /  CPU",sample.process);y+=85;}
    if(thread)rank(c,y,"前台线程  /  CPU",sample.thread);
-  }
   c.restore();
  }
   float ox,oy;int x,y;boolean move,longFired;Runnable hold;final GestureDetector tap;
