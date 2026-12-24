@@ -14,6 +14,9 @@ final class SignalColors {
 
  static final int GREEN_DARK=0xff05d98d,YELLOW_DARK=0xffffd166,RED_DARK=0xffff786f;
  static final int GREEN_LIGHT=0xff067f67,YELLOW_LIGHT=0xff9f6500,RED_LIGHT=0xffc43a30;
+ // HUD full load: a saturated crimson, not the pale coral used on dark cards
+ // and not a dim/brown red. It remains readable over the translucent charcoal.
+ static final int RED_HUD=0xffff3f55;
  static final int NEUTRAL_DARK=0xffffffff,NEUTRAL_LIGHT=0xff1d3534;
 
  private SignalColors(){}
@@ -31,6 +34,17 @@ final class SignalColors {
  static int batteryTemperatureOnDark(float celsius){
   if(!Float.isFinite(celsius)||celsius<0f)return NEUTRAL_DARK;
   return celsius>=BATTERY_TEMP_RED?RED_DARK:celsius>=BATTERY_TEMP_YELLOW?YELLOW_DARK:GREEN_DARK;
+ }
+
+ /** HUD uses the same thresholds and green/yellow, but full-load red is crimson. */
+ static int loadOnHud(float percent){
+  if(!Float.isFinite(percent)||percent<0f)return NEUTRAL_DARK;
+  return percent>=LOAD_RED?RED_HUD:percent>=LOAD_YELLOW?YELLOW_DARK:GREEN_DARK;
+ }
+
+ static int batteryTemperatureOnHud(float celsius){
+  if(!Float.isFinite(celsius)||celsius<0f)return NEUTRAL_DARK;
+  return celsius>=BATTERY_TEMP_RED?RED_HUD:celsius>=BATTERY_TEMP_YELLOW?YELLOW_DARK:GREEN_DARK;
  }
 
  static int batteryTemperatureOnLight(float celsius){

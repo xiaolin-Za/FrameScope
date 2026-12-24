@@ -87,8 +87,8 @@ public class Hud extends View{
    final int dim=0xffe3e4e1,white=0xffffffff,mint=0xff05d98d,lime=0xff87cb00,warm=0xffffa078;
   boolean hot(int id){return id>=6&&id<=8&&alarms[id-6];}
   int valueColor(int id,float value,int normal){
-   if(id==1||id==2)return SignalColors.loadOnDark(value);
-   if(id==8)return SignalColors.batteryTemperatureOnDark(value);
+   if(id==1||id==2)return SignalColors.loadOnHud(value);
+   if(id==8)return SignalColors.batteryTemperatureOnHud(value);
    return hot(id)?warm:normal;
   }
  String alarmLabel(){
@@ -113,9 +113,9 @@ public class Hud extends View{
   if(mini){
     p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(a,38,38,38));c.drawRoundRect(0,0,w,h,6,6,p);
     float f=cpuFreq(sample.v);
-    ring(c,0,"CPU",Float.isFinite(f)?Math.round(f)+"MHz":"—",sample.v[1],SignalColors.loadOnDark(sample.v[1]));
-    ring(c,1,"GPU","—",sample.v[2],SignalColors.loadOnDark(sample.v[2]));
-    ring(c,2,Sample.value(10,sample.v[10])+(sample.v[13]>0?"+":""),Sample.value(8,sample.v[8]),sample.v[10],SignalColors.batteryTemperatureOnDark(sample.v[8]));
+    ring(c,0,"CPU",Float.isFinite(f)?Math.round(f)+"MHz":"—",sample.v[1],SignalColors.loadOnHud(sample.v[1]));
+    ring(c,1,"GPU","—",sample.v[2],SignalColors.loadOnHud(sample.v[2]));
+    ring(c,2,Sample.value(10,sample.v[10])+(sample.v[13]>0?"+":""),Sample.value(8,sample.v[8]),sample.v[10],SignalColors.batteryTemperatureOnHud(sample.v[8]));
    if(rec){p.setColor(0xffff553e);c.drawCircle(w-8,8,3.4f,p);}
     c.restore();return;
   }
