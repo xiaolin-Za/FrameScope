@@ -1,6 +1,8 @@
-# 帧迹 4.2.3
+# 帧迹 4.2.4
 
-第三方依赖与许可证审计：见 [第三方代码与许可证审计报告](第三方代码与许可证审计报告.md) 和 [CycloneDX SBOM](audit/FrameScope-4.2.3.cdx.json)。
+本项目以 **MIT License** 开源，Copyright (c) 2026 FrameScope contributors，全文见 [LICENSE](LICENSE)。随包第三方组件为 Shizuku API 13.1.5（MIT，Copyright (c) 2021 RikkaW），声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；同一组许可文本也已放入 APK 的 `assets/licenses/`。
+
+第三方依赖与许可证审计：见 [第三方代码与许可证审计报告](第三方代码与许可证审计报告.md) 和 [CycloneDX SBOM（4.2.4）](audit/FrameScope-4.2.4.cdx.json)。4.2.4 已修复独立 APK 未内嵌 Shizuku MIT 文本的项目，并补充项目自身 MIT 许可证。
 
 修复悬浮窗按钮状态滞后：工作台的「开启悬浮窗 / 关闭悬浮窗」现在由悬浮服务在真正启动完成或销毁时主动通知界面刷新，顶部按钮与「监测中」胶囊标签同步更新，不再等服务冷启动后的旧轮询或出现“已经显示三环但按钮还写开启”的反向状态。按钮文案始终对应悬浮窗实际是否在运行，点击行为仍是同一个开关。
 

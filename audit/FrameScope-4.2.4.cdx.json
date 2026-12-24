@@ -1,0 +1,243 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:79753ebb-8ac8-5ee4-b135-b2dd34f68f3c",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-24T05:34:25Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "FrameScope local dependency/license audit",
+          "version": "1.0"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "bom-ref": "framescope",
+      "name": "local.calmpad",
+      "version": "4.2.4",
+      "description": "帧迹 4.2.3；项目自身许可未在本仓库声明。",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://opensource.org/license/mit"
+          }
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "framescope:baselineGitCommit",
+        "value": "c2ae13d62540fc16c21d84d4462ab23db629ff35"
+      },
+      {
+        "name": "framescope:scope",
+        "value": "随 APK/源码包再分发的第三方代码；开发工具链不列为随包组件"
+      },
+      {
+        "name": "framescope:bundledLicenseFiles",
+        "value": "assets/licenses/FrameScope-LICENSE.txt, assets/licenses/Shizuku-LICENSE.txt, assets/licenses/THIRD_PARTY_NOTICES.txt"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "shizuku-api",
+      "group": "dev.rikka.shizuku",
+      "name": "api",
+      "version": "13.1.5",
+      "description": "Shizuku API - API（Shizuku 官方客户端依赖，编译进 classes.dex）",
+      "supplier": {
+        "name": "RikkaApps / RikkaW"
+      },
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://github.com/RikkaApps/Shizuku-API/blob/master/LICENSE"
+          }
+        }
+      ],
+      "purl": "pkg:maven/dev.rikka.shizuku/api@13.1.5?type=aar",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4def9bde498ef8626614c2fc5db9af4749c86f16f6c33e3f5658d35e70bab59b"
+        }
+      ],
+      "properties": [
+        {
+          "name": "framescope:localClassesJarSha256",
+          "value": "4315fcd853f487321548be5a997749fe43105fa29aaaa6f6e7a8cdc958a38357"
+        },
+        {
+          "name": "framescope:officialMavenAarMatched",
+          "value": "true"
+        },
+        {
+          "name": "framescope:bundledInApk",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "shizuku-aidl",
+      "group": "dev.rikka.shizuku",
+      "name": "aidl",
+      "version": "13.1.5",
+      "description": "Shizuku API - aidl（Shizuku 官方客户端依赖，编译进 classes.dex）",
+      "supplier": {
+        "name": "RikkaApps / RikkaW"
+      },
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://github.com/RikkaApps/Shizuku-API/blob/master/LICENSE"
+          }
+        }
+      ],
+      "purl": "pkg:maven/dev.rikka.shizuku/aidl@13.1.5?type=aar",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "33fe7191cdd69fcb66d649264f3b0c47acb2f3d6343afc05b98dbbff6f221963"
+        }
+      ],
+      "properties": [
+        {
+          "name": "framescope:localClassesJarSha256",
+          "value": "584945c98f21b0c4e3ccdb74b51528f89852174c30bb2a4786c43a8ca456e496"
+        },
+        {
+          "name": "framescope:officialMavenAarMatched",
+          "value": "true"
+        },
+        {
+          "name": "framescope:bundledInApk",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "shizuku-provider",
+      "group": "dev.rikka.shizuku",
+      "name": "provider",
+      "version": "13.1.5",
+      "description": "Shizuku API - provider（Shizuku 官方客户端依赖，编译进 classes.dex）",
+      "supplier": {
+        "name": "RikkaApps / RikkaW"
+      },
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://github.com/RikkaApps/Shizuku-API/blob/master/LICENSE"
+          }
+        }
+      ],
+      "purl": "pkg:maven/dev.rikka.shizuku/provider@13.1.5?type=aar",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b0f18cd9812464ec171c53cac93a819fe411718a3965c311f01eb4de265381b3"
+        }
+      ],
+      "properties": [
+        {
+          "name": "framescope:localClassesJarSha256",
+          "value": "35aee86b938cb8d06b315c9d73c30f41ec7cfdc10009a5de83733bc5c4db5051"
+        },
+        {
+          "name": "framescope:officialMavenAarMatched",
+          "value": "true"
+        },
+        {
+          "name": "framescope:bundledInApk",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "shizuku-shared",
+      "group": "dev.rikka.shizuku",
+      "name": "shared",
+      "version": "13.1.5",
+      "description": "Shizuku API - shared（Shizuku 官方客户端依赖，编译进 classes.dex）",
+      "supplier": {
+        "name": "RikkaApps / RikkaW"
+      },
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://github.com/RikkaApps/Shizuku-API/blob/master/LICENSE"
+          }
+        }
+      ],
+      "purl": "pkg:maven/dev.rikka.shizuku/shared@13.1.5?type=aar",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4659642c9339be0a26e9c65bb8648f7ad6d8f4a465f557993ccbc78802381635"
+        }
+      ],
+      "properties": [
+        {
+          "name": "framescope:localClassesJarSha256",
+          "value": "8557b8c715d374f8da18e148ca5b971d1c7435e91447e6d4f7664403c7328760"
+        },
+        {
+          "name": "framescope:officialMavenAarMatched",
+          "value": "true"
+        },
+        {
+          "name": "framescope:bundledInApk",
+          "value": "true"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "framescope",
+      "dependsOn": [
+        "shizuku-api",
+        "shizuku-aidl",
+        "shizuku-provider",
+        "shizuku-shared"
+      ]
+    },
+    {
+      "ref": "shizuku-api",
+      "dependsOn": [
+        "shizuku-aidl",
+        "shizuku-shared"
+      ]
+    },
+    {
+      "ref": "shizuku-provider",
+      "dependsOn": [
+        "shizuku-api"
+      ]
+    },
+    {
+      "ref": "shizuku-shared",
+      "dependsOn": [
+        "shizuku-aidl"
+      ]
+    },
+    {
+      "ref": "shizuku-aidl",
+      "dependsOn": []
+    }
+  ]
+}
