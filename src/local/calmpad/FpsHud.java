@@ -13,7 +13,7 @@ public class FpsHud extends View{
  int pxW(){return (int)Math.ceil(w*scale);}
  int pxH(){return (int)Math.ceil(h*scale);}
  void configure(){
-  alpha=prefs.getInt("opacity",90)/100f;
+  alpha=prefs.getInt("opacity",75)/100f;
   float want=getResources().getDisplayMetrics().density;
   Rect bounds=svc.wm.getMaximumWindowMetrics().getBounds();
   scale=Math.min(want,Math.min((bounds.width()-12)/w,(bounds.height()-svc.dp(60))/h));
@@ -31,13 +31,15 @@ public class FpsHud extends View{
   p.setShader(new LinearGradient(0,0,w,h,rec?new int[]{Color.argb(a,112,48,46),Color.argb(a,54,27,35)}:new int[]{Color.argb(a,61,72,86),Color.argb(a,24,31,41)},null,Shader.TileMode.CLAMP));
   c.drawRoundRect(0,0,w,h,r,r,p);
   p.setShader(null);
-  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(rec?2f:1.4f);p.setColor(rec?0xffff9b7d:0xd87df2b1);
+  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(rec?2f:1.4f);p.setColor(rec?0xffff9b7d:0xff7df2b1);
   c.drawRoundRect(1,1,w-1,h-1,r-1,r-1,p);
   float fps=svc.root==null?Float.NaN:svc.root.sample.v[0];
   boolean ok=Float.isFinite(fps)&&fps>=0;
   String s=ok?String.format(Locale.US,"%.0f",fps):"—";
-  p.setStyle(Paint.Style.FILL);p.setColor(rec?0xffffe4d6:white);p.setTextSize(s.length()>3?13.5f:17.5f);p.setTextAlign(Paint.Align.CENTER);
-  p.setTypeface(Typeface.create("sans-serif-medium",0));c.drawText(s,cx,cy-(p.ascent()+p.descent())/2,p);
+  p.setTextSize(s.length()>3?13.5f:17.5f);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",0));
+  float baseline=cy-(p.ascent()+p.descent())/2;
+  p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(1.4f);p.setColor(0xff081019);c.drawText(s,cx,baseline,p);
+  p.setStyle(Paint.Style.FILL);p.setColor(rec?0xffffe4d6:white);c.drawText(s,cx,baseline,p);
   c.restore();
  }
  float ox,oy;int x,y;boolean move;

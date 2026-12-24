@@ -75,7 +75,7 @@ class Lab {
     new AlertDialog.Builder(a).setTitle("保存悬浮窗组合").setView(input).setPositiveButton("保存",(z,w)->{
      String name=input.getText().toString().trim(),key="layout/"+name;
      if(name.isEmpty()||prefs.contains(key)){a.toast("请填写未使用的名称");return;}
-     String value=prefs.getLong("fields",Sample.DEFAULT)+","+prefs.getInt("primary",0)+","+prefs.getBoolean("thread",false)+","+prefs.getBoolean("process",false)+","+prefs.getBoolean("compact",false)+","+prefs.getInt("scale",100)+","+prefs.getInt("opacity",90);
+     String value=prefs.getLong("fields",Sample.DEFAULT)+","+prefs.getInt("primary",0)+","+prefs.getBoolean("thread",false)+","+prefs.getBoolean("process",false)+","+prefs.getBoolean("compact",false)+","+prefs.getInt("scale",100)+","+prefs.getInt("opacity",75);
      prefs.edit().putString(key,value).apply();a.toast("已保存 "+name);
     }).setNegativeButton("取消",null).show();
    }else{
@@ -120,7 +120,8 @@ class Lab {
   txt(right,"默认悬浮窗约 1 秒、概览 1.5 秒、详情 2 秒。高速采样会增加耗电，系统忙时可能延迟。",13,false);
   LinearLayout r=row(right);
   btn(r,"大小  "+prefs.getInt("scale",100)+"%",false,this::customSize);
-  btn(r,"不透明度  "+prefs.getInt("opacity",90)+"%",false,()->choose("背景不透明度","opacity",new String[]{"45%","60%","75%","90%","100%"},new int[]{45,60,75,90,100},90));
+  btn(r,"底色不透明度  "+prefs.getInt("opacity",75)+"%",false,()->choose("底色不透明度（只作用于背景）","opacity",new String[]{"45%","60%","75%","90%","100%"},new int[]{45,60,75,90,100},75));
+  txt(right,"「底色不透明度」只改变浮层底色；文字、数字、圆环、描边和录制状态始终 100% 不透明。底色越透，底层文字会越多透出，建议 75% 以上。",13,false);
   txt(right,"电池与温控",18,true);
   LinearLayout energy=row(right);btn(energy,"充电统计",false,()->battery(true));btn(energy,"放电统计",false,()->battery(false));
   LinearLayout temp=row(right);btn(temp,"传感器",false,()->inspect(19));btn(temp,"温度告警",false,this::warnings);

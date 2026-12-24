@@ -23,7 +23,7 @@ public class Hud extends View{
   long mask=prefs.getLong("fields",Sample.DEFAULT);n=0;for(int j=0;j<fields.length;j++)if((mask&(1L<<j))!=0)fields[n++]=j;
   if(n==0)fields[n++]=0;
   int lead=prefs.getInt("primary",0);for(int k=0;k<n;k++)if(fields[k]==lead){System.arraycopy(fields,0,fields,1,k);fields[0]=lead;break;}hero=fields[0];mini=prefs.getBoolean("compact",false);proc=prefs.getBoolean("process",false);thread=prefs.getBoolean("thread",false);
-  alpha=prefs.getInt("opacity",90)/100f;
+  alpha=prefs.getInt("opacity",75)/100f;
   w=mini?278:272;
   h=mini?72:88+((n-1+1)/2)*33+(proc?85:0)+(thread?85:0)+10;
   Rect bounds=svc.wm.getMaximumWindowMetrics().getBounds();
@@ -45,12 +45,14 @@ public class Hud extends View{
     Math.round(Color.blue(mint)+(Color.blue(warm)-Color.blue(mint))*k));
   }
   void drawCenter(Canvas c,String s,float x,float y,float size,int color){
-   p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",0));c.drawText(s,x,y-(p.ascent()+p.descent())/2,p);
+   p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",0));float baseline=y-(p.ascent()+p.descent())/2;
+   p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(Math.min(2.2f,Math.max(1f,size*0.09f)));p.setColor(0xff081019);c.drawText(s,x,baseline,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(s,x,baseline,p);
   }
   void gauge(Canvas c,float cx,String label,String value,String sub,float load,int tint,int valueColor,int subColor){
    float r=25.5f;gaugeRect.set(cx-r,36-r,cx+r,36+r);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3.8f);p.setStrokeCap(Paint.Cap.ROUND);
-   p.setColor(0x45ffffff);c.drawArc(gaugeRect,0,360,false,p);
+   p.setColor(0xff596c80);c.drawArc(gaugeRect,0,360,false,p);
    float k=Float.isFinite(load)?Math.max(0f,Math.min(100f,load)):0f;
    if(k>0){p.setColor(tint);c.drawArc(gaugeRect,-90,k*3.6f,false,p);}
    p.setStrokeCap(Paint.Cap.BUTT);
@@ -76,7 +78,9 @@ public class Hud extends View{
   sample=s;if(count==48){System.arraycopy(hist,1,hist,0,47);count--;}hist[count++]=s.v[hero];invalidate();
  }
  void drawText(Canvas c,String str,float x,float y,float size,int color,boolean right){
-  p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextSize(size);p.setTextAlign(right?Paint.Align.RIGHT:Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",0));c.drawText(str,x,y-(p.ascent()+p.descent())/2,p);
+  p.setTextSize(size);p.setTextAlign(right?Paint.Align.RIGHT:Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",0));float baseline=y-(p.ascent()+p.descent())/2;
+  p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(Math.min(2.2f,Math.max(1f,size*0.09f)));p.setColor(0xff081019);c.drawText(str,x,baseline,p);
+  p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(str,x,baseline,p);
  }
   final int dim=0xffb6c3d1,white=0xfff7fafc,mint=0xff7df2b1,warm=0xffff9d72;
  boolean hot(int id){return id>=6&&id<=8&&alarms[id-6];}
@@ -90,7 +94,7 @@ public class Hud extends View{
   return "高温 "+ThermalAlerts.shortName(pick+6)+" "+ThermalAlerts.formatTemperature(sample.v[pick+6])+(total>1?" +"+(total-1):"");
  }
  void rank(Canvas c,float y,String label,String data){
-  p.setColor(0x35ffffff);c.drawRect(13,y,w-13,y+1,p);drawText(c,label,14,y+14,11,mint,false);
+  p.setColor(0xff4d6074);c.drawRect(13,y,w-13,y+1,p);drawText(c,label,14,y+14,11,mint,false);
   if(data.isEmpty())drawText(c,"等待有效样本",14,y+36,11,dim,false);
   int j=0;for(String row:data.split("\n")){String[] q=row.split("\t");if(q.length!=2)continue;
    c.save();c.clipRect(12,y+23,w-63,y+84);drawText(c,q[0],14,y+33+17*j,11,white,false);c.restore();drawText(c,q[1],w-14,y+33+17*j,11,dim,true);j++;}
@@ -105,7 +109,7 @@ public class Hud extends View{
    c.drawRoundRect(0,0,w,h,mini?24:17,mini?24:17,p);
   p.setShader(null);
   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);
-  p.setColor(accent==warm?0xa6ff9d78:0x668da2b5);
+  p.setColor(accent==warm?0xffffb18a:0xff667b8f);
    c.drawRoundRect(1,1,w-1,h-1,mini?24:17,mini?24:17,p);
    if(mini){
     float freq=cpuFreq(sample.v);
@@ -131,7 +135,7 @@ public class Hud extends View{
     drawText(c,title,14,20,12,rec?0xffffb49a:accent,false);
    drawText(c,Sample.value(hero,sample.v[hero]),13,53,20,accent,false);drawText(c,Sample.titles[hero],14,75,10,dim,false);
    float max=1;for(int i=0;i<count;i++)if(Float.isFinite(hist[i]))max=Math.max(max,Math.abs(hist[i]));
-   p.setStrokeWidth(1);p.setColor(0x33ffffff);for(int k=0;k<3;k++)c.drawLine(135,43+17*k,256,43+17*k,p);
+   p.setStrokeWidth(1);p.setColor(0xff4d6074);for(int k=0;k<3;k++)c.drawLine(135,43+17*k,256,43+17*k,p);
    p.setStrokeWidth(1.7f);p.setColor(accent);
    for(int j=1;j<count;j++)if(Float.isFinite(hist[j])&&Float.isFinite(hist[j-1])){float x=255-(count-j-1)*2.5f;c.drawLine(x-2.5f,76-Math.abs(hist[j-1])/max*32,x,76-Math.abs(hist[j])/max*32,p);}
    for(int j=1;j<n;j++){int id=fields[j];float x=9+128*((j-1)%2),y=88+33*((j-1)/2);
