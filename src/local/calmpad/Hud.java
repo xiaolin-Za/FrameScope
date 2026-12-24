@@ -4,11 +4,11 @@ import android.graphics.*;
 import android.view.*;
 import java.util.*;
 public class Hud extends View{
-  FloatMeter svc;SharedPreferences prefs;Paint p=new Paint(1);Sample sample=new Sample();float[] hist=new float[48];int[] fields=new int[Sample.titles.length];int n,count,hero;final RectF gaugeRect=new RectF();
+  FloatMeter svc;SharedPreferences prefs;Paint p=new Paint(1);Sample sample=new Sample();float[] hist=new float[48];final long[] histStamps=new long[48];long lastHistWall,lastHistGap;int[] fields=new int[Sample.titles.length];int n,count,hero;final RectF gaugeRect=new RectF();
  final boolean[] alarms=new boolean[3];final long[] alarmAt=new long[3];
   float scale,w,h,alpha;boolean mini,proc,thread;String process="",threads="";
   Hud(FloatMeter s){
-   super(s);svc=s;prefs=s.prefs;setContentDescription("帧迹监测面板");
+   super(s);svc=s;prefs=s.prefs;setContentDescription("帧迹监测面板");ChartMotion.register(this);
    tap=new GestureDetector(s,new GestureDetector.SimpleOnGestureListener(){
     @Override public boolean onDown(MotionEvent e){return true;}
     @Override public boolean onSingleTapConfirmed(MotionEvent e){
@@ -78,7 +78,11 @@ public class Hud extends View{
     }
    }
   }
-  sample=s;if(count==48){System.arraycopy(hist,1,hist,0,47);count--;}hist[count++]=s.v[hero];invalidate();
+  sample=s;
+  if(lastHistWall>0L){long gap=now-lastHistWall;if(gap>0L)lastHistGap=gap>5000L?0L:gap;}
+  lastHistWall=now;
+  if(count==48){System.arraycopy(hist,1,hist,0,47);System.arraycopy(histStamps,1,histStamps,0,47);count--;}
+  hist[count]=s.v[hero];histStamps[count]=now;count++;invalidate();
  }
   void drawText(Canvas c,String str,float x,float y,float size,int color,boolean right){
    p.setTextSize(size);p.setTextAlign(right?Paint.Align.RIGHT:Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",0));float baseline=y-(p.ascent()+p.descent())/2;
@@ -127,18 +131,36 @@ public class Hud extends View{
    if(!alarm.isEmpty())title=alarm;
     drawText(c,title,14,20,12,accent,false);
     drawText(c,Sample.value(hero,sample.v[hero]),13,53,20,valueColor(hero,sample.v[hero],accent),false);drawText(c,Sample.titles[hero],14,75,10,dim,false);
-   float max=1;for(int i=0;i<count;i++)if(Float.isFinite(hist[i]))max=Math.max(max,Math.abs(hist[i]));
-   p.setStrokeWidth(1);p.setColor(0xffb1b3af);for(int k=0;k<3;k++)c.drawLine(135,43+17*k,256,43+17*k,p);
-   p.setStrokeWidth(1.7f);p.setColor(mint);
-   for(int j=1;j<count;j++)if(Float.isFinite(hist[j])&&Float.isFinite(hist[j-1])){float x=255-(count-j-1)*2.5f;c.drawLine(x-2.5f,76-Math.abs(hist[j-1])/max*32,x,76-Math.abs(hist[j])/max*32,p);}
+    boolean smooth=ChartMotion.smooth(getContext());
+    long targetWall=0L;ChartPlayback.Frame frame=null;
+    if(smooth&&count>0){targetWall=android.os.SystemClock.elapsedRealtime()-ChartMotion.delayFor(lastHistGap);frame=ChartPlayback.locate(histStamps,count,targetWall);}
+    float max=1;int lastVisible=frame==null?count-1:frame.index;
+    for(int i=0;i<=lastVisible;i++)if(Float.isFinite(hist[i]))max=Math.max(max,Math.abs(hist[i]));
+    float headValue=Float.NaN;
+    if(frame!=null&&frame.fraction>0f&&frame.index+1<count){headValue=ChartPlayback.lerp(hist[frame.index],hist[frame.index+1],frame.fraction);if(Float.isFinite(headValue))max=Math.max(max,Math.abs(headValue));}
+    p.setStrokeWidth(1);p.setColor(0xffb1b3af);for(int k=0;k<3;k++)c.drawLine(135,43+17*k,256,43+17*k,p);
+    p.setStrokeWidth(1.7f);p.setColor(mint);
+    if(frame==null){
+     for(int j=1;j<count;j++)if(Float.isFinite(hist[j])&&Float.isFinite(hist[j-1])){float x=255-(count-j-1)*2.5f;c.drawLine(x-2.5f,76-Math.abs(hist[j-1])/max*32,x,76-Math.abs(hist[j])/max*32,p);}
+    }else{
+     boolean hasPrevious=false;float px=0,py=0;
+     for(int j=0;j<=frame.index;j++){
+      if(!Float.isFinite(hist[j])){hasPrevious=false;continue;}
+      float x=255-(frame.position-j)*2.5f,y=76-Math.abs(hist[j])/max*32;
+      if(hasPrevious)c.drawLine(px,py,x,y,p);
+      px=x;py=y;hasPrevious=true;
+     }
+     if(hasPrevious&&Float.isFinite(headValue))c.drawLine(px,py,255,76-Math.abs(headValue)/max*32,p);
+    }
    for(int j=1;j<n;j++){int id=fields[j];float x=9+128*((j-1)%2),y=88+33*((j-1)/2);
      p.setColor(0x26ffffff);c.drawRoundRect(x,y,x+125,y+30,7,7,p);drawText(c,Sample.titles[id],x+6,y+15,id>=23&&id<=30?9:10,dim,false);
      drawText(c,Sample.value(id,sample.v[id]),x+119,y+15,11,valueColor(id,sample.v[id],white),true);}
    float y=89+(n/2)*33;
-   if(proc){rank(c,y,"进程  /  CPU",sample.process);y+=85;}
-   if(thread)rank(c,y,"前台线程  /  CPU",sample.thread);
-  c.restore();
- }
+    if(proc){rank(c,y,"进程  /  CPU",sample.process);y+=85;}
+    if(thread)rank(c,y,"前台线程  /  CPU",sample.thread);
+   c.restore();
+   if(!mini&&smooth&&count>=2&&targetWall<histStamps[count-1])postInvalidateOnAnimation();
+  }
   float ox,oy;int x,y;boolean move,longFired;Runnable hold;final GestureDetector tap;
   void cancelHold(){if(hold!=null){removeCallbacks(hold);hold=null;}}
   @Override protected void onDetachedFromWindow(){cancelHold();super.onDetachedFromWindow();}

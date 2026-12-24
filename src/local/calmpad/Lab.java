@@ -522,7 +522,7 @@ class Lab {
    livePowerChart.setAccent(accent);liveLevelChart.setAccent(accent);
    livePowerTitle.setText(charging?"实时充电功率":discharging?"实时放电功率":"实时功率");
    liveLevelTitle.setText(charging?"充电趋势 · 电量":discharging?"耗电趋势 · 电量":"实时电量趋势");
-   livePowerChart.invalidate();liveLevelChart.invalidate();
+   livePowerChart.onDataArrived();liveLevelChart.onDataArrived();
   }
  }
 }

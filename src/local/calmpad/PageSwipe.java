@@ -37,4 +37,23 @@ final class PageSwipe {
   if(durationMs>0&&durationMs<1000&&x/durationMs>=0.25f*density)return x>=24f*density;
   return x>=64f*density;
  }
+
+ // Velocity is measured over the tail of the gesture, in dp/s. A deliberate
+ // reversal overrides an earlier long drag. Otherwise use distance or momentum.
+ static boolean commit(float distance,float velocity,float width){
+  if(width<=0||distance<=0)return false;
+  if(velocity < -470f)return false;
+  return distance>=Math.min(144f,width*.32f)||(distance>=24&&velocity>430f);
+ }
+ static float position(float t,float slope){
+  float u=1-t;
+  return 1-u*u*(1+(2-slope)*t);
+ }
+ static int duration(float fraction,float speed){
+  return Math.round(Math.max(100,Math.min(315,105+210*(float)Math.sqrt(fraction)-Math.min(117,Math.abs(speed)*25))));
+ }
+ static float edge(float dx,float width){
+  float range=Math.max(1,width*.072f);
+  return range*dx/(range+Math.abs(dx));
+ }
 }

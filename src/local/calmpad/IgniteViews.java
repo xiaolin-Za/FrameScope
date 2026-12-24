@@ -9,6 +9,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.view.View;
 
 import java.util.ArrayList;
@@ -159,17 +160,22 @@ class IgniteTrend extends View {
     private int count;
     private long totalMs;
     private long elapsedMs;
+    private long elapsedWall;
+    private long lastSampleGapMs;
     private int fillTop = 0x55ff9a5a, fillBottom = 0x08ff9a5a, lineColor = 0xffef7547;
     private int dotHalo = 0x33ef7547, dotInner = 0xfffff6e5, dotCore = 0xffef7547;
 
     IgniteTrend(Context context) {
         super(context);
         density = context.getResources().getDisplayMetrics().density;
+        ChartMotion.register(this);
     }
 
     void clear(long totalMs) {
         this.totalMs = totalMs;
         elapsedMs = 0;
+        elapsedWall = 0L;
+        lastSampleGapMs = 0L;
         count = 0;
         invalidate();
     }
@@ -194,6 +200,11 @@ class IgniteTrend extends View {
             values[i] = (float) sample.gflops;
             times[i] = sample.elapsedMs;
         }
+        if (n >= 2) {
+            long gap = times[n - 1] - times[n - 2];
+            if (gap > 0L) lastSampleGapMs = gap;
+        }
+        elapsedWall = SystemClock.elapsedRealtime();
         invalidate();
     }
 
@@ -236,11 +247,46 @@ class IgniteTrend extends View {
             canvas.drawText("点火后，每 0.5 秒画出一个算力点", w / 2f, (top + bottom) / 2f + density * 4f, text);
             return;
         }
+        boolean smooth = ChartMotion.smooth(getContext());
+        long nowElapsed = elapsedMs;
+        if (elapsedWall > 0L) {
+            nowElapsed += Math.max(0L, SystemClock.elapsedRealtime() - elapsedWall);
+        }
+        // A fixed-length stress run knows its end. For an open-ended run the
+        // caller updates totalMs alongside elapsedMs, so do not cap between
+        // those updates or playback would advance only once per UI tick.
+        if (totalMs > elapsedMs) nowElapsed = Math.min(totalMs, nowElapsed);
+        long target = smooth
+                ? Math.max(0L, nowElapsed - ChartMotion.delayFor(lastSampleGapMs))
+                : times[count - 1];
+        target = Math.max(times[0], Math.min(times[count - 1], target));
+        int shown = 0;
+        while (shown < count && times[shown] <= target) shown++;
+        boolean hasTail = false;
+        float tail = Float.NaN;
+        if (smooth && shown < count && target > times[shown - 1]) {
+            long gap = times[shown] - times[shown - 1];
+            if (gap > 0L) {
+                float fraction = Math.max(0f, Math.min(1f, (target - times[shown - 1]) / (float) gap));
+                tail = ChartPlayback.lerp(values[shown - 1], values[shown], fraction);
+                hasTail = Float.isFinite(tail);
+            }
+        }
         float min = Float.MAX_VALUE;
         float max = -Float.MAX_VALUE;
-        for (int i = 0; i < count; i++) {
-            min = Math.min(min, values[i]);
-            max = Math.max(max, values[i]);
+        for (int i = 0; i < shown; i++) {
+            if (Float.isFinite(values[i])) {
+                min = Math.min(min, values[i]);
+                max = Math.max(max, values[i]);
+            }
+        }
+        if (hasTail) {
+            min = Math.min(min, tail);
+            max = Math.max(max, tail);
+        }
+        if (!Float.isFinite(min) || !Float.isFinite(max)) {
+            min = 0f;
+            max = 1f;
         }
         if (max - min < Math.max(20f, max * 0.008f)) {
             float mid = (max + min) / 2f;
@@ -259,11 +305,18 @@ class IgniteTrend extends View {
         Path line = new Path();
         float lastX = left;
         float lastY = bottom;
-        for (int i = 0; i < count; i++) {
+        for (int i = 0; i < shown; i++) {
             float x = left + (right - left) * Math.min(1f, times[i] / axisSpan);
             float y = bottom - (values[i] - min) / span * (bottom - top);
             if (i == 0) line.moveTo(x, y);
             else line.lineTo(x, y);
+            lastX = x;
+            lastY = y;
+        }
+        if (hasTail) {
+            float x = left + (right - left) * Math.min(1f, target / axisSpan);
+            float y = bottom - (tail - min) / span * (bottom - top);
+            line.lineTo(x, y);
             lastX = x;
             lastY = y;
         }
@@ -295,8 +348,10 @@ class IgniteTrend extends View {
         canvas.drawText(String.format(Locale.US, "%.0f", max), left, density * 17f, text);
         text.setTextAlign(Paint.Align.RIGHT);
         text.setColor(0xff8b9a94);
-        canvas.drawText(String.format(Locale.US, "当前 %.0f GFLOPS", values[count - 1]),
+        float current = hasTail ? tail : values[shown - 1];
+        canvas.drawText(String.format(Locale.US, "当前 %.0f GFLOPS", current),
                 right, density * 17f, text);
+        if (smooth && target < times[count - 1]) postInvalidateOnAnimation();
     }
 }
 
@@ -319,7 +374,10 @@ class IgniteHistoryChart extends View {
     private final boolean zeroBased;
     private final boolean percentScale;
     private final float minFullScale;
+    private final long[] stamps = new long[CAPACITY];
     private int count;
+    private long lastArrivalWall;
+    private long lastIntervalMs;
 
     IgniteHistoryChart(Context context, int colorA, int colorB, String unit, int decimals,
                        boolean zeroBased, boolean percentScale, float minFullScale) {
@@ -332,22 +390,33 @@ class IgniteHistoryChart extends View {
         this.zeroBased = zeroBased;
         this.percentScale = percentScale;
         this.minFullScale = minFullScale;
+        ChartMotion.register(this);
     }
 
     void add(float first, float second) {
+        long now = SystemClock.elapsedRealtime();
+        if (lastArrivalWall > 0L) {
+            long gap = now - lastArrivalWall;
+            if (gap > 0L) lastIntervalMs = gap;
+        }
+        lastArrivalWall = now;
         if (count == CAPACITY) {
             System.arraycopy(a, 1, a, 0, CAPACITY - 1);
             System.arraycopy(b, 1, b, 0, CAPACITY - 1);
+            System.arraycopy(stamps, 1, stamps, 0, CAPACITY - 1);
             count--;
         }
         a[count] = first;
         b[count] = second;
+        stamps[count] = now;
         count++;
         invalidate();
     }
 
     void clear() {
         count = 0;
+        lastArrivalWall = 0L;
+        lastIntervalMs = 0L;
         invalidate();
     }
 
@@ -408,6 +477,56 @@ class IgniteHistoryChart extends View {
             if (max - min < 0.01f) max = min + 0.01f;
         }
         float span = Math.max(0.001f, max - min);
+        boolean smooth = ChartMotion.smooth(getContext());
+        long targetWall = 0L;
+        ChartPlayback.Frame frame = null;
+        if (smooth && count > 0) {
+            targetWall = SystemClock.elapsedRealtime() - ChartMotion.delayFor(lastIntervalMs);
+            frame = ChartPlayback.locate(stamps, count, targetWall);
+            min = Float.MAX_VALUE;
+            max = -Float.MAX_VALUE;
+            for (int i = 0; i <= frame.index; i++) {
+                if (finite(a[i])) {
+                    min = Math.min(min, a[i]);
+                    max = Math.max(max, a[i]);
+                }
+                if (finite(b[i])) {
+                    min = Math.min(min, b[i]);
+                    max = Math.max(max, b[i]);
+                }
+            }
+            if (frame.fraction > 0f && frame.index + 1 < count) {
+                float nextA = ChartPlayback.lerp(a[frame.index], a[frame.index + 1], frame.fraction);
+                float nextB = ChartPlayback.lerp(b[frame.index], b[frame.index + 1], frame.fraction);
+                if (finite(nextA)) {
+                    min = Math.min(min, nextA);
+                    max = Math.max(max, nextA);
+                }
+                if (finite(nextB)) {
+                    min = Math.min(min, nextB);
+                    max = Math.max(max, nextB);
+                }
+            }
+            if (min == Float.MAX_VALUE) {
+                label.setColor(0x88c6d8d2);
+                label.setTextAlign(Paint.Align.CENTER);
+                canvas.drawText("等待遥测采样…", w / 2f, bottom, label);
+                return;
+            }
+            if (percentScale) {
+                min = 0f;
+                max = 100f;
+            } else if (zeroBased) {
+                min = 0f;
+                max = Math.max(minFullScale, (float) Math.ceil(max * 1.15f));
+            } else {
+                float smoothPad = Math.max(decimals == 0 ? 1f : 0.1f, (max - min) * 0.15f);
+                min -= smoothPad;
+                max += smoothPad;
+                if (max - min < 0.01f) max = min + 0.01f;
+            }
+            span = Math.max(0.001f, max - min);
+        }
         label.setColor(0x88d7e6df);
         label.setTextAlign(Paint.Align.RIGHT);
         canvas.drawText(formatAxis(max), right, density * 14f, label);
@@ -415,8 +534,11 @@ class IgniteHistoryChart extends View {
         canvas.drawText(formatAxis(min), right, h - density * 3f, label);
         float step = (right - left) / (CAPACITY - 1f);
         float startX = right - Math.max(0, count - 1) * step;
-        drawSeries(canvas, a, colorA, startX, step, left, right, top, bottom, min, span);
-        drawSeries(canvas, b, colorB, startX, step, left, right, top, bottom, min, span);
+        drawSeries(canvas, a, colorA, startX, step, left, right, top, bottom, min, span, frame);
+        drawSeries(canvas, b, colorB, startX, step, left, right, top, bottom, min, span, frame);
+        if (smooth && count >= 2 && targetWall < stamps[count - 1]) {
+            postInvalidateOnAnimation();
+        }
     }
 
     private String formatAxis(float value) {
@@ -425,17 +547,21 @@ class IgniteHistoryChart extends View {
     }
 
     private void drawSeries(Canvas canvas, float[] values, int color, float startX, float step,
-                            float left, float right, float top, float bottom, float min, float span) {
+                            float left, float right, float top, float bottom, float min, float span,
+                            ChartPlayback.Frame frame) {
         Path path = new Path();
         boolean drawing = false;
         float lastX = 0;
         float lastY = 0;
-        for (int i = 0; i < count; i++) {
+        int lastIndex = frame == null ? count - 1 : frame.index;
+        for (int i = 0; i <= lastIndex; i++) {
             if (!finite(values[i])) {
                 drawing = false;
                 continue;
             }
-            float x = Math.max(left, Math.min(right, startX + i * step));
+            float x = frame == null ? startX + i * step
+                    : right - (frame.position - i) * step;
+            x = Math.max(left, Math.min(right, x));
             float y = bottom - (Math.max(min, Math.min(min + span, values[i])) - min) / span
                     * (bottom - top);
             if (!drawing) path.moveTo(x, y);
@@ -443,6 +569,19 @@ class IgniteHistoryChart extends View {
             drawing = true;
             lastX = x;
             lastY = y;
+        }
+        if (frame != null && frame.fraction > 0f && frame.index + 1 < count) {
+            float value = ChartPlayback.lerp(values[frame.index], values[frame.index + 1], frame.fraction);
+            if (finite(value)) {
+                float x = right;
+                float y = bottom - (Math.max(min, Math.min(min + span, value)) - min) / span
+                        * (bottom - top);
+                if (!drawing) path.moveTo(x, y);
+                else path.lineTo(x, y);
+                drawing = true;
+                lastX = x;
+                lastY = y;
+            }
         }
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(density * 2.1f);

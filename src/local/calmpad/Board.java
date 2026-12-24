@@ -19,7 +19,7 @@ final class Board extends View{
  String batt="—",power="—",btemp="—",uptime="",clock="点按采样";
  String renderer="GPU",driver="";
  boolean running;float sx,sy;
- Board(Main context){super(context);a=context;setClickable(true);setContentDescription("设备概览，点内存管理应用，点 GPU 采样，点处理器查看进程");
+ Board(Main context){super(context);a=context;setClickable(true);setContentDescription("设备概览，点内存管理应用，点 GPU 采样，点处理器查看进程");ChartMotion.register(this);
   new Thread(()->{
    android.opengl.EGLDisplay display=android.opengl.EGL14.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY);
    try{
@@ -69,8 +69,7 @@ final class Board extends View{
      long idle=Long.parseLong(q[4])+Long.parseLong(q[5]);
      if(prev[n]>0&&sum>prev[n]){float[] h=loads[n];System.arraycopy(h,1,h,0,9);h[9]=Math.max(0,1-(idle-rest[n])*1f/(sum-prev[n]));}
      if(n==0&&prev[n]>0&&sum>prev[n]){
-      if(filled>=40){System.arraycopy(history,1,history,0,39);filled=39;}
-      history[filled++]=loads[0][9];
+      addHistory(loads[0][9]);
      }
      prev[n]=sum;rest[n]=idle;
     }else if(q[0].equals("freq")){for(int t=0;t<3;t++)f[Integer.parseInt(q[1])][t]=Math.round(Float.parseFloat(q[t+2])/1000);}
@@ -113,19 +112,39 @@ final class Board extends View{
   if(ratio>0)box(x,y,x+width*Math.min(1,ratio),y+9,5,col);
  }
  float[] history=new float[40];int filled;
+ final long[] historyStamps=new long[40];long lastHistoryWall,lastHistoryGap;
+ void addHistory(float value){
+  long now=SystemClock.elapsedRealtime();
+  if(lastHistoryWall>0L){long gap=now-lastHistoryWall;if(gap>0L)lastHistoryGap=gap>5000L?0L:gap;}
+  lastHistoryWall=now;
+  if(filled>=history.length){System.arraycopy(history,1,history,0,history.length-1);System.arraycopy(historyStamps,1,historyStamps,0,historyStamps.length-1);filled=history.length-1;}
+  history[filled]=value;historyStamps[filled]=now;filled++;
+ }
  void trend(){
   for(int j=0;j<4;j++){float y=58+j*32;box(247,y,716,y+1,0,0x24ffffff);}
   if(filled==0){mid("正在采集负载…",482,104,14,0xffb1d7ce,false);return;}
+  boolean smooth=ChartMotion.smooth(a);
+  long targetWall=0L;ChartPlayback.Frame frame=null;
+  if(smooth){targetWall=SystemClock.elapsedRealtime()-ChartMotion.delayFor(lastHistoryGap);frame=ChartPlayback.locate(historyStamps,filled,targetWall);}
   Path path=new Path();float x=0,y=0,x0=0;
-  for(int j=0;j<filled;j++){
-   float xx=716-(filled-j-1)*12,yy=154-history[j]*96;
+  int last=frame==null?filled-1:frame.index;
+  for(int j=0;j<=last;j++){
+   float xx=frame==null?716-(filled-j-1)*12:716-(frame.position-j)*12,yy=154-history[j]*96;
    if(j==0){path.moveTo(xx,yy);x0=xx;}else path.cubicTo(x+6,y,xx-6,yy,xx,yy);
    x=xx;y=yy;
+  }
+  if(frame!=null&&frame.fraction>0f&&frame.index+1<filled){
+   float value=ChartPlayback.lerp(history[frame.index],history[frame.index+1],frame.fraction);
+   if(Float.isFinite(value)){
+    float headX=716,headY=154-value*96,control=Math.max(0f,(headX-x)*.5f);
+    path.cubicTo(x+control,y,headX-control,headY,headX,headY);x=headX;y=headY;
+   }
   }
   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.8f);p.setColor(sea);c.drawPath(path,p);
   path.lineTo(716,155);path.lineTo(x0,155);path.close();p.setStyle(Paint.Style.FILL);
   p.setShader(new LinearGradient(0,54,0,158,0x809feece,0x109feece,Shader.TileMode.CLAMP));c.drawPath(path,p);p.setShader(null);
   p.setColor(0x448fffc4);c.drawCircle(x,y,9,p);p.setColor(sea);c.drawCircle(x,y,4,p);
+  if(smooth&&filled>=2&&targetWall<historyStamps[filled-1])postInvalidateOnAnimation();
  }
  void cpu(){
   box(8,6,748,373,26,0xff103e3b);

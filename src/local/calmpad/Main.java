@@ -19,9 +19,7 @@ import rikka.shizuku.Shizuku;
 
 public class Main extends Activity {
  static volatile Main ui;
- float swipeStartX,swipeStartY;long swipeStartAt;boolean swipeTracking,swipeMoved;
- int swipeScope;View swipeVisual;
- static final int SWIPE_NONE=0,SWIPE_OUTER=1,SWIPE_APP=2,SWIPE_PROC=3;
+
  boolean previousActive;
  boolean updateChecking;
  UpdateDownloader activeUpdateDownload;
@@ -103,7 +101,7 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
- args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(60);
+ args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(61);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -137,7 +135,7 @@ public class Main extends Activity {
   tabHost.addView(monitorPill,new FrameLayout.LayoutParams(0,0));
   tabHost.addView(pagePill,new FrameLayout.LayoutParams(0,0));
   tabHost.addView(top,new FrameLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
-  top.addOnLayoutChangeListener((view,nl,nt,nr,nb,ol,ot,orr,ob)->view.post(()->{if(pillAnim==null||!pillAnim.isRunning())snapPills();}));
+  top.addOnLayoutChangeListener((view,nl,nt,nr,nb,ol,ot,orr,ob)->view.post(()->{if((pager==null||!pager.moving())&&(pillAnim==null||!pillAnim.isRunning()))snapPills();}));
   add(root,tabHost,-1,-2,0,1);
   body=box(false);side=box(true);main=box(true);
   mem=txt("",16,INK,true);detail=txt("",13,SOFT,false);actionsPanel();
@@ -164,9 +162,8 @@ public class Main extends Activity {
    String[] names={"全部","运行中","已限制","保护名单","保活名单"};
    for(int j=0;j<5;j++){int k=j;tabs[j]=button(names[j],BG,INK,v->selectAppFilter(k,true,0));if(widthDp<520){tabs[j].setTextSize(11);tabs[j].setSingleLine(true);tabs[j].setPadding(d(1),0,d(1),0);}add(bar,tabs[j],0,39,1,2);}
   add(main,bar,-1,-2,0,0);
-  list=new ListView(this);list.setDivider(null);list.setDividerHeight(d(6));list.setAdapter(adapter=new Rows());
-  add(main,list,-1,0,1,4);pages=new FrameLayout(this);tasksPage();scenes=new ScrollView(this);scenes.addView(sceneRoot=box(true));
-  board=new Board(this);if(widthDp<1000){PhoneOverview phone=new PhoneOverview(this,board);phone.setContentDescription("设备概览，点处理器查看进程，点内存管理应用，点显卡采样频率，点电池查看监测");pages.addView(phone);}else pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);lab=new Lab(this);pages.addView(lab.scroll);hub=new FeatureHub(this);pages.addView(hub);keepAlivePage();add(root,pages,-1,0,1,0);go(initialPage);
+  add(main,stack(true),-1,0,1,4);pages=new FrameLayout(this);tasksPage();scenes=new ScrollView(this);scenes.addView(sceneRoot=box(true));
+  board=new Board(this);if(widthDp<1000){PhoneOverview phone=new PhoneOverview(this,board);phone.setContentDescription("设备概览，点处理器查看进程，点内存管理应用，点显卡采样频率，点电池查看监测");pages.addView(phone);}else pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);lab=new Lab(this);pages.addView(lab.scroll);hub=new FeatureHub(this);pages.addView(hub);keepAlivePage();add(root,pages,-1,0,1,0);pager=new FlowPager(this);go(initialPage);
   layout();setContentView(root);Motion.install(this);
   search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){chosen.clear();filter();}public void afterTextChanged(Editable e){}});
   Shizuku.addBinderReceivedListenerSticky(arrived);Shizuku.addRequestPermissionResultListener(permit);Shizuku.addBinderDeadListener(died);
@@ -235,7 +232,8 @@ public class Main extends Activity {
    });
   });
  }
- void update(){
+ void update(){update(true);}
+ void update(boolean notify){
   int n=chosen.size();selected.setText(busy?"正在处理…":n==0?"先选择应用":"已选择 "+n+" 个应用");
   ArrayList<String> pick=new ArrayList<>();for(Item i:all)if(chosen.contains(i.p)&&pick.size()<3)pick.add(i.name);
   long usedKb=0;for(Item i:all)if(chosen.contains(i.p))usedKb+=i.rss;
@@ -252,7 +250,7 @@ public class Main extends Activity {
   if(appAllButton!=null){appAllButton.setEnabled(canSelect&&!busy);appAllButton.setAlpha(canSelect&&!busy?1f:.36f);}
   if(appClearButton!=null){appClearButton.setEnabled(n>0&&!busy);appClearButton.setAlpha(n>0&&!busy?1f:.36f);}
   if(appSaveButton!=null){boolean usable=n>0&&!busy;appSaveButton.setEnabled(usable);appSaveButton.setAlpha(usable?1f:.36f);}
-  adapter.notifyDataSetChanged();
+  if(notify)adapter.notifyDataSetChanged();
  }
  void cleanupRunning(){
   if(busy)return;
@@ -266,16 +264,21 @@ public class Main extends Activity {
   new AlertDialog.Builder(this).setTitle("一键清理 · "+batch.size()+" 个应用").setMessage("将只对以下「运行中」且未保护的应用请求释放内存：\n"+names+"\n\n合计约 "+(totalKb>=1048576?fmt("%.2f GiB",totalKb/1048576.):fmt("%.1f MiB",totalKb/1024.))+"。\n只调用 am kill，不强行停止；系统可能保留重要进程，应用也可能再次启动。不会动系统进程、未运行或受保护的应用。").setNegativeButton("取消",null).setPositiveButton("确认释放",(d,w)->runBatch(1,batch)).show();
  }
  void filter(){
+  appGeneration++;fillApps(shown,tab);appLabels();update();queueWarm();
+ }
+ void fillApps(ArrayList<Item> shown,int tab){
   shown.clear();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
   for(Item i:all)if((tab==0||tab==1&&i.rss>0||tab==2&&(i.blocked||pref.contains(i.key()))||tab==3&&i.guard||tab==4&&i.kept)&&(i.name+i.p).toLowerCase(Locale.ROOT).contains(q))shown.add(i);
   if(appSortByName)Collections.sort(shown,(x,y)->x.name.compareToIgnoreCase(y.name));
   else Collections.sort(shown,(x,y)->x.rss==y.rss?x.name.compareToIgnoreCase(y.name):Integer.compare(y.rss,x.rss));
+ }
+ void appLabels(){
   int running=0,limited=0,guarded=0,kept=0;for(Item i:all){if(i.rss>0)running++;if(i.blocked||pref.contains(i.key()))limited++;if(i.guard)guarded++;if(i.kept)kept++;}
   tabs[0].setText("全部 "+all.size());tabs[1].setText("运行中 "+running);tabs[2].setText("已限制 "+limited);tabs[3].setText("保护名单 "+guarded);tabs[4].setText("保活名单 "+kept);
   for(int j=0;j<5;j++)Motion.tint(tabs[j],j==tab?DARK:BG,j==tab?-1:INK);
-  count.setText(all.isEmpty()&&!busy?"尚未读取到应用  ·  点刷新重试":"共 "+all.size()+" 个第三方应用   ·   当前 "+shown.size()+" 个");update();
+  count.setText(all.isEmpty()&&!busy?"尚未读取到应用  ·  点刷新重试":"共 "+all.size()+" 个第三方应用   ·   当前 "+shown.size()+" 个");
  }
- final android.util.LruCache<String,Drawable> icons=new android.util.LruCache<>(60);
+ final android.util.LruCache<String,Drawable> icons=new android.util.LruCache<>(150);
  Drawable icon(String p){
   Drawable cached=icons.get(p);if(cached!=null)return cached;
   try{
@@ -286,13 +289,14 @@ public class Main extends Activity {
    Drawable small=new BitmapDrawable(getResources(),b);icons.put(p,small);return small;
   }catch(Exception e){return null;}
  }
- protected void onResume(){super.onResume();live=true;autoCheckUpdates();status.removeCallbacks(follow);status.post(follow);syncFloat();if(lab!=null)lab.resumeBatteryLive();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);if(awaitingInstallPermission)returnFromUpdatePermission();}
+ protected void onResume(){super.onResume();live=true;queueWarm();autoCheckUpdates();status.removeCallbacks(follow);status.post(follow);syncFloat();if(lab!=null)lab.resumeBatteryLive();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);if(awaitingInstallPermission)returnFromUpdatePermission();}
  class Rows extends BaseAdapter {
+  int stamp=-1;ArrayList<Item> shown=new ArrayList<>();
   public int getCount(){return shown.size();}
   public Item getItem(int n){return shown.get(n);}
   public long getItemId(int n){return n;}
   public View getView(int n,View convert,ViewGroup par){
-   Item i=getItem(n);boolean on=chosen.contains(i.p);
+   Item i=getItem(n);boolean on=this==adapter&&chosen.contains(i.p);
    LinearLayout row=box(false);row.setPadding(d(8),d(3),d(9),d(3));row.setBackground(shape(on?0xffcceee0:i.kept?0xffedf6fa:i.guard?0xfff5f9f6:WHITE,15));
    TextView mark=txt(i.locked||i.guard?"–":on?"✓":"",13,on?-1:SOFT,true);mark.setGravity(Gravity.CENTER);
    mark.setBackground(shape(on?DARK:i.guard?0xffeef2ef:0xffe4ebe7,8));mark.setClickable(false);mark.setFocusable(false);add(row,mark,28,28,0,4);
@@ -626,7 +630,7 @@ public class Main extends Activity {
   });
  }
  String fmt(String f,double x){return String.format(Locale.US,f,x);}
- protected void onPause(){live=false;procHandler.removeCallbacks(procTick);if(lab!=null)lab.pauseBatteryLive();super.onPause();}
+ protected void onPause(){live=false;pager.stop();pages.removeCallbacks(warm);procHandler.removeCallbacks(procTick);if(lab!=null)lab.pauseBatteryLive();super.onPause();}
 
  static class Proc{int pid,parent,uid,kb;String name,state;double cpuTime=-1,cpu=-1;}
  ArrayList<Proc> procs=new ArrayList<>(),visible=new ArrayList<>();
@@ -674,7 +678,10 @@ public class Main extends Activity {
   }
   add(taskPage,columns,-1,-2,0,2);
   updateProcHeadings();
-  ListView l=new ListView(this);procList=l;l.setDivider(new ColorDrawable(0xffe1e8e4));l.setDividerHeight(d(1));l.setAdapter(tasks=new BaseAdapter(){
+  add(taskPage,stack(false),-1,0,1,1);
+ }
+ class ProcessRows extends BaseAdapter {
+   int stamp=-1;ArrayList<Proc> visible=new ArrayList<>();
    public int getCount(){return visible.size();}
    public Object getItem(int n){return visible.get(n);}
    public long getItemId(int n){return visible.get(n).pid;}
@@ -694,7 +701,7 @@ public class Main extends Activity {
      }
      row.setOnClickListener(v->tree(p));return row;
     }
-  });add(taskPage,l,-1,0,1,1);
+
  }
  String procName(Proc p){
   Item i=owners.get(p.uid);return i==null?p.name:i.name;
@@ -744,7 +751,7 @@ public class Main extends Activity {
  void loadProc(){
   if(procLoading)return;
    if(api==null){taskCount.setText("请先连接 Shizuku，再点刷新");return;}
-  procLoading=true;taskCount.setText("正在读取进程快照…");
+  procLoading=true;if(procs.isEmpty())taskCount.setText("正在读取进程快照…");
   final IBridge remote=api;
   worker.execute(()->{
    ArrayList<Proc> out=new ArrayList<>();String error="";
@@ -759,16 +766,19 @@ public class Main extends Activity {
    procCpuAt=at;procCpuLast.clear();for(Proc p:out)if(p.cpuTime>=0)procCpuLast.put(p.pid,p.cpuTime);
    Collections.sort(out,(a,b)->Integer.compare(b.kb,a.kb));
    String err=error;
-   runOnUiThread(()->{procLoading=false;if(isDestroyed())return;if(out.isEmpty()&&!err.isEmpty()){taskCount.setText("读取失败，点刷新重试");report("读取失败",err);return;}procs=out;byPid.clear();for(Proc p:out)byPid.put(p.pid,p);filterProc();procHandler.removeCallbacks(procTick);procHandler.postDelayed(procTick,2000);});
+   runOnUiThread(()->{Runnable apply=()->{procLoading=false;if(isDestroyed())return;if(out.isEmpty()&&!err.isEmpty()){taskCount.setText("读取失败，点刷新重试");report("读取失败",err);return;}procs=out;byPid.clear();for(Proc p:out)byPid.put(p.pid,p);filterProc();procHandler.removeCallbacks(procTick);if(live&&page==2)procHandler.postDelayed(procTick,2000);};if(pager.moving())pendingProc=apply;else apply.run();});
   });
  }
  void filterProc(){
   owners.clear();for(Item i:all)owners.put(i.uid,i);
+  procGeneration++;fillProc(visible,procTab);procLabels();tasks.notifyDataSetChanged();queueWarm();
+ }
+ void fillProc(ArrayList<Proc> visible,int procTab){
   String query=find.getText().toString().trim().toLowerCase(Locale.ROOT);visible.clear();
   for(Proc p:procs){Item i=owners.get(p.uid);
    boolean inScope=procTab==0||procTab==1&&i!=null||procTab==2&&i==null||procTab==3&&i!=null&&i.guard;
    if(!inScope)continue;
-   if((p.name+" "+p.pid+" "+p.uid+" "+(i==null?"":i.name+" "+i.p)).toLowerCase(Locale.ROOT).contains(query))visible.add(p);
+   if(query.isEmpty()||(p.name+" "+p.pid+" "+p.uid+" "+(i==null?"":i.name+" "+i.p)).toLowerCase(Locale.ROOT).contains(query))visible.add(p);
   }
   final int sortKey=procSortKey;final int direction=procSortAsc?1:-1;
   Collections.sort(visible,(a,b)->{
@@ -783,6 +793,8 @@ public class Main extends Activity {
    if(c==0)c=Integer.compare(a.pid,b.pid);
    return direction*c;
   });
+ }
+ void procLabels(){
   int appCount=0,systemCount=0,guardCount=0;
   for(Proc p:procs){Item i=owners.get(p.uid);if(i==null)systemCount++;else{appCount++;if(i.guard)guardCount++;}}
   procTabs[0].setText("全部 "+procs.size());procTabs[1].setText("应用 "+appCount);procTabs[2].setText("系统 "+systemCount);procTabs[3].setText("保护 "+guardCount);
@@ -790,7 +802,6 @@ public class Main extends Activity {
   if(api==null)taskCount.setText("请先连接 Shizuku，再点刷新");
   else if(procs.isEmpty())taskCount.setText("尚未读取到进程，点刷新重试");
   else taskCount.setText("共 "+procs.size()+" 个进程   ·   当前 "+visible.size()+" 个");
-  tasks.notifyDataSetChanged();
  }
  void branch(Proc p,String pad,StringBuilder b,int depth){
   b.append(pad+"└ "+p.name+"  ["+p.pid+"]\n");if(depth>10)return;
@@ -838,7 +849,7 @@ public class Main extends Activity {
    }),0,42,1,3);
    add(controls,button("载入并检查",DARK,-1,v->{
     if(saved.isEmpty()){toast("该名单为空");return;}
-    search.setText("");tab=0;chosen.clear();for(Item i:all)if(!i.guard&&saved.contains(i.p))chosen.add(i.p);filter();go(1);toast("已选 "+chosen.size()+" 项，自动跳过受保护应用");
+    search.setText("");list.setVisibility(View.INVISIBLE);list=appPages[0];adapter=(Rows)list.getAdapter();shown=((Rows)adapter).shown;list.setVisibility(View.VISIBLE);tab=0;chosen.clear();for(Item i:all)if(!i.guard&&saved.contains(i.p))chosen.add(i.p);filter();go(1);toast("已选 "+chosen.size()+" 项，自动跳过受保护应用");
    }),0,42,1,3);add(card,controls,-1,-2,0,1);add(sceneRoot,card,-1,-2,0,6);
   }
  }
@@ -1021,145 +1032,134 @@ public class Main extends Activity {
  void settings(){
   String current=UpdateChecker.installedVersion(this);
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),
+   "趋势图刷新    "+(ChartMotion.mode(this)==ChartMotion.SMOOTH?"平滑动画 · 缓冲≥0.5秒":"即时刷新"),
    "自动检查更新    "+(pref.getBoolean("auto_update_check",true)?"已开启 · 每 24 小时":"已关闭"),
    "检查更新    当前 "+current,"打开 Scene","操作记录","使用说明"};
  new AlertDialog.Builder(this).setTitle("帧迹  "+current).setItems(menu,(dialog,n)->{
-   switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:toggleAutoUpdate();break;case 4:checkUpdates(true);break;case 5:launchScene();break;case 6:report("操作记录",pref.getString("log","暂无记录"));break;case 7:help();break;}
+   switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:chooseChartMotion();break;case 4:toggleAutoUpdate();break;case 5:checkUpdates(true);break;case 6:launchScene();break;case 7:report("操作记录",pref.getString("log","暂无记录"));break;case 8:help();break;}
   }).show();
- }
-void go(int n){
-  int old=page;page=n;pref.edit().putInt("last_page",n).apply();
-  for(int j=0;j<pages.getChildCount();j++)pages.getChildAt(j).setVisibility((j<4?j:j+1)==n?View.VISIBLE:View.GONE);
-  updateTabs(old!=n);
-  if(n==5)lab.home();else if(n==0)board.update();else if(n==1)memory();else if(n==2)loadProc();else if(n==3)sceneList();else if(n==6&&hub!=null)hub.scrollTo(0,0);else if(n==7)renderKeepPage();
 }
- /** True when this screen point belongs to a control that owns horizontal gestures. */
- boolean hasHorizontalControl(View v,float rawX,float rawY){
-  if(v==null||v.getVisibility()!=View.VISIBLE)return false;
-  int[] location=new int[2];v.getLocationOnScreen(location);
-  if(rawX<location[0]||rawX>=location[0]+v.getWidth()||rawY<location[1]||rawY>=location[1]+v.getHeight())return false;
-  if(v instanceof AbsSeekBar||v instanceof EditText||v instanceof HorizontalScrollView)return true;
-  if(v instanceof ViewGroup){ViewGroup group=(ViewGroup)v;for(int i=group.getChildCount()-1;i>=0;i--)if(hasHorizontalControl(group.getChildAt(i),rawX,rawY))return true;}
-  return false;
+void chooseChartMotion(){
+  String[] labels={"即时刷新","平滑动画 · 最小缓冲 0.5 秒"};
+  new AlertDialog.Builder(this).setTitle("趋势图刷新方式（仅影响显示）").setSingleChoiceItems(labels,ChartMotion.mode(this),(dialog,n)->{
+   ChartMotion.setMode(this,n);dialog.dismiss();
+   toast(n==ChartMotion.SMOOTH?"趋势图：平滑动画，采样、记录与导出不受影响":"趋势图：即时刷新");
+  }).setNegativeButton("取消",null).show();
+}
+
+ FlowPager pager;
+ final ListView[] appPages=new ListView[5],processPages=new ListView[4];
+ int appGeneration,procGeneration;
+ int markerFrom,markerTo;
+ float markerStart,markerDelta,baseWidth,endWidth;
+ boolean preparedLab;
+ Runnable pendingProc;
+ boolean deliver(MotionEvent event){return super.dispatchTouchEvent(event);}
+ @Override public boolean dispatchTouchEvent(MotionEvent e){return pager==null?deliver(e):pager.dispatch(e);}
+ void startMarker(int target){
+  markerFrom=tabIndexForPage(page);markerTo=tabIndexForPage(target);
+  if(markerFrom<0||markerTo<0)return;
+  if(pillAnim!=null){ValueAnimator old=pillAnim;pillAnim=null;old.cancel();}
+  TabIcon from=iconsBar[markerFrom],to=iconsBar[markerTo];
+  from.animateActive(true,false);to.animateActive(to.target==5&&FloatMeter.active,false);
+  markerStart=from.getLeft()+d(2);markerDelta=to.getLeft()-from.getLeft();
+  baseWidth=from.getWidth()-d(4);endWidth=to.getWidth()-d(4);
+  pagePill.setPivotX(0);
  }
- View visiblePage(){
-  if(pages==null)return null;
-  for(int i=0;i<pages.getChildCount();i++)if(pages.getChildAt(i).getVisibility()==View.VISIBLE)return pages.getChildAt(i);
-  return null;
+ void markerAt(float progress){
+  if(markerFrom<0||markerTo<0||pagePill.getWidth()==0)return;
+  TabIcon from=iconsBar[markerFrom],next=iconsBar[markerTo];
+  pagePill.setTranslationX(markerStart+markerDelta*progress-pagePill.getLeft());
+  pagePill.setScaleX((baseWidth+(endWidth-baseWidth)*progress)/pagePill.getWidth());
+  from.activeAmount=from.target==5&&FloatMeter.active?1f:1-progress;from.invalidate();
+  next.activeAmount=next.target==5&&FloatMeter.active?1f:progress;next.invalidate();
  }
- /** Finish or roll back the small parallax applied while a finger is dragging. */
- void settleSwipeVisual(boolean bounce){
-  View v=swipeVisual;swipeVisual=null;
-  if(v==null)return;
-  v.animate().cancel();
-  if(bounce&&ValueAnimator.areAnimatorsEnabled()&&Math.abs(v.getTranslationX())>.5f){
-   v.animate().translationX(0f).alpha(1f).setDuration(170).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-  }else{v.setTranslationX(0f);v.setAlpha(1f);}
+ void preparePage(int n){
+  if(n==3)sceneList();
+  if(n==5&&(!preparedLab||!lab.atHome)){lab.home();preparedLab=true;}
+  if(n==2&&procs.isEmpty()&&!procLoading)loadProc();
+  if(n==6&&hub!=null)hub.scrollTo(0,0);
  }
- void dragSwipeVisual(float dx){
-  View v=swipeVisual;if(v==null)return;
-  float width=Math.max(1,v.getWidth());
-  float max=width*(swipeScope==SWIPE_OUTER?.15f:.16f);
-  float offset=Math.max(-max,Math.min(max,dx*(swipeScope==SWIPE_OUTER?.20f:.22f)));
-  v.setTranslationX(offset);v.setAlpha(1f-Math.min(.12f,Math.abs(dx)/width*.18f));
+ void go(int n){
+  if(pager!=null)pager.stop();
+  arrive(n,false);
  }
- @Override public boolean dispatchTouchEvent(MotionEvent ev){
-  int action=ev.getActionMasked();
-  if(action==MotionEvent.ACTION_DOWN){
-   swipeTracking=false;swipeMoved=false;swipeScope=SWIPE_NONE;
-   settleSwipeVisual(false);
-   for(View animated:new View[]{pages,list,procList})if(animated!=null){animated.animate().cancel();animated.setTranslationX(0f);animated.setAlpha(1f);}
-   if(ev.getPointerCount()==1&&pages!=null&&pages.getWidth()>0&&pages.getHeight()>0){
-    Rect visible=new Rect(),topArea=new Rect();float rawX=ev.getRawX(),rawY=ev.getRawY();
-    boolean top=tabHost!=null&&tabHost.getWidth()>0&&tabHost.getGlobalVisibleRect(topArea)&&topArea.contains((int)rawX,(int)rawY);
-    boolean content=pages.getGlobalVisibleRect(visible)&&visible.contains((int)rawX,(int)rawY);
-    if(top){swipeScope=SWIPE_OUTER;swipeVisual=pages;}
-    else if(content&&!hasHorizontalControl(pages,rawX,rawY)){
-     if(page==1&&list!=null){swipeScope=SWIPE_APP;swipeVisual=list;}
-     else if(page==2&&procList!=null){swipeScope=SWIPE_PROC;swipeVisual=procList;}
-     else{swipeScope=SWIPE_OUTER;swipeVisual=pages;}
+ void arrive(int n,boolean moved){
+  int old=page;page=n;if(old!=n)pref.edit().putInt("last_page",n).apply();
+  for(int j=0;j<pages.getChildCount();j++)pages.getChildAt(j).setVisibility((j<4?j:j+1)==n?View.VISIBLE:View.INVISIBLE);
+  updateTabs(!moved&&old!=n);
+  if(old==5&&n!=5)preparedLab=false;
+  if(n==5&&!moved){lab.home();preparedLab=true;}
+  else if(n==0)board.update();else if(n==1)memory();else if(n==2)loadProc();else if(n==3&&!moved)sceneList();
+  else if(n==6&&hub!=null)hub.scrollTo(0,0);else if(n==7)renderKeepPage();
+  queueWarm();
+ }
+ void switchMainTab(int n){pager.tap(0,n);}
+ void selectAppFilter(int n,boolean animated,int direction){pager.tap(1,n);}
+ void selectProcFilter(int n,boolean animated,int direction){pager.tap(2,n);}
+ void afterMotion(){
+  if(pendingProc!=null){Runnable apply=pendingProc;pendingProc=null;apply.run();}
+  queueWarm();
+ }
+ final Runnable warm=()->{
+  if(!live||isDestroyed()||pager==null||pager.moving())return;
+  if(page==1||page==2){
+   int current=page==1?tab:procTab;
+   for(int s=-1;s<=1;s+=2){
+    int i=PageSwipe.innerDestination(page,current,s);
+    if(i<0)continue;
+    if(page==1?((Rows)appPages[i].getAdapter()).stamp!=appGeneration:((ProcessRows)processPages[i].getAdapter()).stamp!=procGeneration){
+     prepareList(page,i);queueWarm();return;
     }
-    if(swipeScope!=SWIPE_NONE){swipeTracking=true;swipeStartX=rawX;swipeStartY=rawY;swipeStartAt=ev.getEventTime();}
    }
-  }else if(action==MotionEvent.ACTION_POINTER_DOWN&&swipeTracking){
-   boolean owned=swipeMoved;swipeTracking=false;
-   if(owned)cancelChildGesture(ev);
-   settleSwipeVisual(true);
-   if(owned)return true;
-  }else if(action==MotionEvent.ACTION_MOVE&&swipeTracking){
-   if(ev.getPointerCount()!=1){
-    boolean owned=swipeMoved;swipeTracking=false;if(owned)cancelChildGesture(ev);settleSwipeVisual(true);
-    return owned?true:super.dispatchTouchEvent(ev);
-   }
-   float dx=ev.getRawX()-swipeStartX,dy=ev.getRawY()-swipeStartY;
-   int slop=ViewConfiguration.get(this).getScaledTouchSlop();
-   if(!swipeMoved){
-    if(Math.abs(dy)>slop&&Math.abs(dy)>=Math.abs(dx)){swipeTracking=false;settleSwipeVisual(true);return super.dispatchTouchEvent(ev);}
-    if(Math.abs(dx)>slop&&Math.abs(dx)>Math.abs(dy)*1.2f){
-     // The parent now owns this gesture. Cancel the pressed row/button before following the finger,
-     // otherwise a translated ListView could still deliver a click and select an unrelated app.
-     swipeMoved=true;cancelChildGesture(ev);dragSwipeVisual(dx);return true;
-    }
-    return super.dispatchTouchEvent(ev);
-   }
-   dragSwipeVisual(dx);return true;
-  }else if((action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)&&swipeTracking){
-   boolean owned=swipeMoved;swipeTracking=false;
-   float dx=ev.getRawX()-swipeStartX,dy=ev.getRawY()-swipeStartY;long elapsed=ev.getEventTime()-swipeStartAt;
-   int slop=ViewConfiguration.get(this).getScaledTouchSlop();float density=getResources().getDisplayMetrics().density;
-   int scope=swipeScope;swipeScope=SWIPE_NONE;
-   if(!owned)return super.dispatchTouchEvent(ev);
-   boolean accepted=action==MotionEvent.ACTION_UP&&PageSwipe.shouldSwitch(dx,dy,elapsed,density,slop);
-   settleSwipeVisual(!accepted);
-   if(accepted)performSwipe(scope,dx<0?1:-1);
-   return true;
   }
-  return super.dispatchTouchEvent(ev);
- }
- void cancelChildGesture(MotionEvent source){
-  MotionEvent cancel=MotionEvent.obtain(source);cancel.setAction(MotionEvent.ACTION_CANCEL);
-  super.dispatchTouchEvent(cancel);cancel.recycle();
- }
- void performSwipe(int scope,int direction){
-  if(scope==SWIPE_APP||scope==SWIPE_PROC){
-   int current=scope==SWIPE_APP?tab:procTab;
-   int next=PageSwipe.innerDestination(scope==SWIPE_APP?1:2,current,direction);
-   if(next>=0){if(scope==SWIPE_APP)selectAppFilter(next,true,direction);else selectProcFilter(next,true,direction);return;}
+  if(page==3&&!preparedLab){lab.home();preparedLab=true;}
+  if(page==1&&procs.isEmpty()&&api!=null&&!procLoading)loadProc();
+ };
+ void queueWarm(){if(pages!=null){pages.removeCallbacks(warm);pages.postDelayed(warm,75);}}
+ FrameLayout stack(boolean apps){
+  ListView[] views=apps?appPages:processPages;
+  FrameLayout host=new FrameLayout(this);
+  for(int i=0;i<views.length;i++){
+   ListView v=views[i]=new ListView(this);
+   v.setDivider(apps?null:new ColorDrawable(0xffe1e8e4));v.setDividerHeight(d(apps?6:1));
+   if(apps){
+    Rows rows=new Rows();v.setAdapter(rows);
+    if(i==tab){list=v;adapter=rows;rows.shown=shown;}
+   }else{
+    ProcessRows rows=new ProcessRows();v.setAdapter(rows);
+    if(i==procTab){procList=v;tasks=rows;rows.visible=visible;}
+   }
+   v.setVisibility(i==(apps?tab:procTab)?View.VISIBLE:View.INVISIBLE);
+   host.addView(v,-1,-1);
   }
-  int destination=PageSwipe.destination(page,direction);
-  if(destination>=0)swipeToPage(destination,direction);
+  return host;
  }
- /** One consistent directional entrance for page taps and swipes. */
- void animateContentIn(View content,int direction,float travel){
-  if(content==null||!ValueAnimator.areAnimatorsEnabled())return;
-  content.animate().cancel();
-  float width=content.getWidth()>0?content.getWidth():(pages!=null&&pages.getWidth()>0?pages.getWidth():d(320));
-  content.setTranslationX(direction*Math.max(d(56),width*travel));content.setAlpha(1f);
-  content.animate().translationX(0f).setDuration(travel>=.15f?260:290).setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f)).start();
+ ListView prepareList(int scope,int next){
+  ListView v=(scope==1?appPages:processPages)[next];
+  if(scope==1){
+   Rows rows=(Rows)v.getAdapter();
+   if(rows.stamp!=appGeneration){
+    fillApps(rows.shown,next);rows.stamp=appGeneration;rows.notifyDataSetChanged();
+   }
+  }else{
+   ProcessRows rows=(ProcessRows)v.getAdapter();
+   if(rows.stamp!=procGeneration){
+    fillProc(rows.visible,next);rows.stamp=procGeneration;rows.notifyDataSetChanged();
+   }
+  }
+  if(v.getFirstVisiblePosition()!=0||v.getChildCount()>0&&v.getChildAt(0).getTop()!=v.getPaddingTop())v.setSelection(0);
+  return v;
  }
- void switchMainTab(int k){
-  int old=page,from=tabIndexForPage(old),to=tabIndexForPage(k);
-  go(k);
-  if(old==k)return;
-  int direction=to>from?1:to<from?-1:k>old?1:-1;
-  animateContentIn(visiblePage(),direction,.16f);
+ void swapList(int scope,int next){
+  if(scope==1){
+   if(!chosen.isEmpty())appGeneration++;
+   chosen.clear();tab=next;list=appPages[next];adapter=(Rows)list.getAdapter();shown=((Rows)adapter).shown;
+   appLabels();update(false);
+  }else{
+   procTab=next;procList=processPages[next];tasks=(ProcessRows)procList.getAdapter();visible=((ProcessRows)tasks).visible;
+   procLabels();
+  }
  }
- /** Outer tabs: 功能 → 概览 → 应用 → 进程 → 方案 → 监测. */
- void swipeToPage(int destination,int direction){
-  go(destination);animateContentIn(visiblePage(),direction,.16f);
- }
- /** App status filters: also switch when tapping the segmented bar. */
- void selectAppFilter(int next,boolean animate,int direction){
-  if(next<0||next>=5)return;
-  int old=tab;tab=next;chosen.clear();filter();if(list!=null)list.setSelection(0);
-  if(animate&&next!=old)animateContentIn(list,direction!=0?direction:(next>old?1:-1),.24f);
- }
- /** Process scopes: 全部 / 应用 / 系统 / 保护. */
- void selectProcFilter(int next,boolean animate,int direction){
-  if(next<0||next>=4)return;
-  int old=procTab;procTab=next;filterProc();if(procList!=null)procList.setSelection(0);
-  if(animate&&next!=old)animateContentIn(procList,direction!=0?direction:(next>old?1:-1),.24f);
- }
-protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(req==91&&res==RESULT_OK&&data!=null&&data.getData()!=null)lab.export(data.getData());}
- @Override public void onBackPressed(){if(page==5&&lab.root.getChildCount()>0&&!lab.atHome)lab.home();else if(page==7)go(6);else if(page!=0)go(0);else super.onBackPressed();}
+ @Override public void onBackPressed(){if(pager.moving()){pager.stop();return;}if(page==5&&lab.root.getChildCount()>0&&!lab.atHome)lab.home();else if(page==7)go(6);else if(page!=0)go(0);else super.onBackPressed();}
 }
