@@ -1,11 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.calmpad" android:versionCode="55" android:versionName="4.4.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.calmpad" android:versionCode="56" android:versionName="4.4.1">
 <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
 <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
 <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
-<application android:extractNativeLibs="true" android:label="甯ц抗" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+<application android:extractNativeLibs="true" android:label="帧迹" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
 <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true"/>
 <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="local.calmpad.shizuku" android:multiprocess="false" android:enabled="true" android:exported="true" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
 <service android:name=".FloatMeter" android:exported="false" android:foregroundServiceType="specialUse">
