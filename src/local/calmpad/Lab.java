@@ -207,14 +207,35 @@ class Lab {
  }
  void compile(){
   if(a.api==null){a.connect(true);return;}
-  ArrayList<Main.Item> apps=new ArrayList<>();for(Main.Item i:a.all)if(!i.guard)apps.add(i);
+  ArrayList<Main.Item> apps=new ArrayList<>();for(Main.Item i:a.all)if(!i.locked)apps.add(i);
   if(apps.isEmpty()){a.toast("没有可编译的应用");return;}
   Collections.sort(apps,(u,v)->u.name.compareTo(v.name));String[] names=new String[apps.size()];for(int i=0;i<names.length;i++)names[i]=apps.get(i).name+"   ·   "+apps.get(i).p;
-  new AlertDialog.Builder(a).setTitle("选择单个第三方应用").setItems(names,(d,j)->{
-   Main.Item item=apps.get(j);
-   new AlertDialog.Builder(a).setTitle("强制编译 "+item.name+"？").setMessage("使用系统 ART 的 speed 模式，可能耗时数分钟并占用额外空间。不会清除数据。编译期间请保持供电。").setPositiveButton("确认编译",(x,y)->{
-    if(a.busy||FloatMeter.active){a.toast("请先关闭监测并等待其他操作结束");return;}a.toast("正在编译，请稍候");a.runBatch(20,new ArrayList<>(Collections.singletonList(item)));
-   }).setNegativeButton("取消",null).show();
+  final boolean[] checked=new boolean[apps.size()];
+  final AlertDialog dialog=new AlertDialog.Builder(a).setTitle("强制编译 · 选择应用（"+apps.size()+" 个）").setMultiChoiceItems(names,checked,(d,w,on)->checked[w]=on).setNegativeButton("取消",null).setNeutralButton("全选",null).setPositiveButton("下一步",null).create();
+  dialog.setOnShowListener(z->{
+   dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
+    boolean all=true;for(boolean c:checked)if(!c){all=false;break;}
+    boolean next=!all;Arrays.fill(checked,next);
+    for(int i=0;i<checked.length;i++)dialog.getListView().setItemChecked(i,next);
+    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setText(next?"清空":"全选");
+   });
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+    ArrayList<Main.Item> picked=new ArrayList<>();for(int i=0;i<checked.length;i++)if(checked[i])picked.add(apps.get(i));
+    if(picked.isEmpty()){a.toast("请至少选择一个应用");return;}
+    dialog.dismiss();
+    confirmCompile(picked);
+   });
+  });
+  dialog.show();
+ }
+ void confirmCompile(ArrayList<Main.Item> picked){
+  StringBuilder names=new StringBuilder();
+  for(int i=0;i<Math.min(12,picked.size());i++){if(i>0)names.append("、");names.append(picked.get(i).name);}
+  if(picked.size()>12)names.append(" 等");
+  String message="将使用系统 ART 的 speed 模式逐个强制编译 "+picked.size()+" 个应用：\n"+names+"\n\n可能耗时较久、占用额外存储并发热；不会清除应用数据，也不会强行停止应用。请保持供电，避免同时进行烤机等重负载。";
+  new AlertDialog.Builder(a).setTitle("强制编译 "+picked.size()+" 个应用？").setMessage(message).setNegativeButton("返回",null).setPositiveButton("开始编译",(x,y)->{
+   if(a.busy||FloatMeter.active){a.toast("请先关闭监测并等待其他操作结束");return;}
+   a.toast("开始强制编译，请保持供电");a.go(1);a.runBatch(20,picked);
   }).show();
  }
 

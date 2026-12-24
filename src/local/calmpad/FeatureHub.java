@@ -60,7 +60,7 @@ final class FeatureHub extends ScrollView {
                                 () -> a.lab.inspect(17)),
                         new Item("服务", "查看正在运行的服务快照", "服", 0xff3e7c89,
                                 () -> a.lab.inspect(18)),
-                        new Item("强制编译", "使用 ART speed 模式编译应用", "编", 0xff916344,
+                        new Item("强制编译", "多选/全选应用做 ART speed 编译", "编", 0xff916344,
                                 () -> a.lab.compile()),
                         new Item("打开 Scene", "启动已安装的原版 Scene", "S", 0xff5b628f,
                                 () -> a.launchScene()),
