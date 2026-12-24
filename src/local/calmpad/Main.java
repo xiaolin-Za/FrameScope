@@ -11,6 +11,7 @@ import android.widget.*;
 import android.text.*;
 import android.provider.Settings;
 import android.net.Uri;
+import java.io.File;
 import android.view.inputmethod.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -20,6 +21,12 @@ public class Main extends Activity {
  static volatile Main ui;
  boolean previousActive;
  boolean updateChecking;
+ UpdateDownloader activeUpdateDownload;
+ AlertDialog updateDownloadDialog;
+ UpdateChecker.Info pendingUpdateInfo;
+ UpdateChecker.Info readyUpdateInfo;
+ File readyUpdateFile;
+ boolean awaitingInstallPermission;
  static final long UPDATE_CHECK_INTERVAL_MS=24L*60*60*1000;
  final Runnable follow=new Runnable(){public void run(){if(!live||isDestroyed())return;lab.updateLabels();if(previousActive!=FloatMeter.active){previousActive=FloatMeter.active;syncFloat();}status.postDelayed(this,750);}};
  Lab lab;boolean requestRecording;
@@ -77,8 +84,9 @@ public class Main extends Activity {
    status.postDelayed(()->{if(api==null&&binding){binding=false;status.setText("连接超时 · 重试");}},9500);
   }catch(Exception e){binding=false;status.setText("重试连接");if(ask)report("连接失败",e.toString());}
  }
-  protected void onDestroy(){
-   if(ui==this)ui=null;
+ protected void onDestroy(){
+  cancelUpdateDownload(false);
+  if(ui==this)ui=null;
   Shizuku.removeBinderReceivedListener(arrived);Shizuku.removeRequestPermissionResultListener(permit);Shizuku.removeBinderDeadListener(died);
   if(!busy&&api!=null&&!FloatMeter.active)try{Shizuku.unbindUserService(args,conn,true);}catch(Exception ignored){}
   worker.shutdown();status.removeCallbacks(follow);super.onDestroy();
@@ -92,7 +100,7 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
- args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(58);
+ args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(59);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -275,7 +283,7 @@ public class Main extends Activity {
    Drawable small=new BitmapDrawable(getResources(),b);icons.put(p,small);return small;
   }catch(Exception e){return null;}
  }
- protected void onResume(){super.onResume();live=true;autoCheckUpdates();status.removeCallbacks(follow);status.post(follow);syncFloat();if(lab!=null)lab.resumeBatteryLive();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);}
+ protected void onResume(){super.onResume();live=true;autoCheckUpdates();status.removeCallbacks(follow);status.post(follow);syncFloat();if(lab!=null)lab.resumeBatteryLive();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);if(awaitingInstallPermission)returnFromUpdatePermission();}
  class Rows extends BaseAdapter {
   public int getCount(){return shown.size();}
   public Item getItem(int n){return shown.get(n);}
@@ -871,7 +879,9 @@ public class Main extends Activity {
     if(!notes.isEmpty())body.append("\n\n").append(notes);
     AlertDialog.Builder d=new AlertDialog.Builder(this)
      .setTitle("发现新版本  "+info.version).setMessage(body.toString())
-     .setPositiveButton(info.apkUrl.isEmpty()?"打开发布页":"下载 APK",(x,y)->openUpdateLink(info.apkUrl.isEmpty()?info.releaseUrl:info.apkUrl))
+     .setPositiveButton(info.canInstallInApp()?"下载并安装":"查看发布页",(x,y)->{
+      if(info.canInstallInApp())requestUpdateInstall(info);else openUpdateLink(info.releaseUrl);
+     })
      .setNeutralButton("查看发布页",(x,y)->openUpdateLink(info.releaseUrl));
     if(manual)d.setNegativeButton("关闭",null);
     else d.setNegativeButton("稍后",(x,y)->pref.edit().putString("update_skipped_tag",info.tag).apply());
@@ -882,6 +892,127 @@ public class Main extends Activity {
  void openUpdateLink(String url){
   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
   catch(Exception e){toast("无法打开浏览器："+e.getMessage());}
+ }
+ void requestUpdateInstall(UpdateChecker.Info info){
+  if(activeUpdateDownload!=null){toast("更新正在下载，请稍候");return;}
+  if(awaitingInstallPermission){toast("请先完成系统安装授权");return;}
+  if(info==null||!info.canInstallInApp()){report("无法安全更新","此版本发布信息未提供有效的官方安装包大小和 SHA-256 摘要，帧迹不会下载无法校验的文件。");return;}
+  if(!getPackageManager().canRequestPackageInstalls()){
+   pendingUpdateInfo=info;
+   new AlertDialog.Builder(this).setTitle("允许帧迹安装更新")
+    .setMessage("下载完成后会打开 Android 系统安装确认界面。\n\n首次使用需要在系统页面为「帧迹」开启「允许安装未知应用」。该权限只用于安装你确认的官方更新，帧迹不会修改其他系统设置，也不会静默安装。")
+    .setPositiveButton("前往授权",(d,w)->openUpdatePermissionSettings())
+    .setNegativeButton("取消",(d,w)->pendingUpdateInfo=null).show();
+   return;
+  }
+  startUpdateDownload(info);
+ }
+ void openUpdatePermissionSettings(){
+  if(pendingUpdateInfo==null)return;
+  awaitingInstallPermission=true;
+  try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}
+  catch(Exception e){awaitingInstallPermission=false;report("无法打开安装授权","请手动在系统设置中允许帧迹安装未知应用。\n"+e.getMessage());}
+ }
+ void returnFromUpdatePermission(){
+  if(!awaitingInstallPermission)return;
+  awaitingInstallPermission=false;
+  UpdateChecker.Info info=pendingUpdateInfo;if(info==null)return;
+  if(getPackageManager().canRequestPackageInstalls()){
+   if(readyUpdateFile!=null&&readyUpdateFile.isFile()&&info==readyUpdateInfo){
+    File apk=readyUpdateFile;readyUpdateFile=null;readyUpdateInfo=null;pendingUpdateInfo=null;openVerifiedUpdate(apk,info);
+   }else{pendingUpdateInfo=null;startUpdateDownload(info);}
+  }else{
+   new AlertDialog.Builder(this).setTitle("尚未允许安装")
+    .setMessage("系统返回后，帧迹仍不能请求安装未知应用。更新尚未下载或安装，当前版本没有改变。你可以在系统页面为帧迹开启「允许安装未知应用」后重试。")
+    .setPositiveButton("再次授权",(d,w)->openUpdatePermissionSettings())
+    .setNegativeButton("取消",(d,w)->pendingUpdateInfo=null).show();
+  }
+ }
+ String updateSize(long bytes){
+  if(bytes<1024)return bytes+" B";
+  if(bytes<1048576)return String.format(Locale.US,"%.0f KB",bytes/1024.0);
+  return String.format(Locale.US,"%.2f MB",bytes/1048576.0);
+ }
+ void startUpdateDownload(UpdateChecker.Info info){
+  if(activeUpdateDownload!=null||isDestroyed()||isFinishing())return;
+  if(info==null||!info.canInstallInApp()){report("无法安全更新","此版本发布信息未提供有效的官方安装包大小和 SHA-256 摘要。");return;}
+  if(!getPackageManager().canRequestPackageInstalls()){pendingUpdateInfo=info;openUpdatePermissionSettings();return;}
+  readyUpdateFile=null;readyUpdateInfo=null;
+  final UpdateDownloader[] holder=new UpdateDownloader[1];
+  LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(d(22),d(14),d(22),d(6));
+  TextView progressText=txt("正在连接 GitHub…",15,INK,true);panel.addView(progressText);
+  ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setProgress(0);progress.setIndeterminate(true);
+  panel.addView(progress,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,d(14)));
+  TextView progressDetail=txt("仅连接 GitHub 官方 Release · 完成后校验 SHA-256，再打开系统安装确认",12,SOFT,false);panel.addView(progressDetail);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("正在下载帧迹 "+info.version).setView(panel).setNegativeButton("取消下载",(x,y)->cancelUpdateDownload()).setCancelable(false).create();
+  UpdateDownloader.Listener listener=new UpdateDownloader.Listener(){
+   public void onProgress(long downloaded,long total){
+    runOnUiThread(()->{
+     UpdateDownloader self=holder[0];if(self==null||activeUpdateDownload!=self||isDestroyed()||isFinishing())return;
+     int percent=(int)Math.max(0,Math.min(100,downloaded*100L/Math.max(1,total)));
+     progress.setIndeterminate(false);progress.setProgress(percent);
+     progressText.setText("正在下载更新  "+percent+"%");
+     progressDetail.setText(updateSize(downloaded)+" / "+updateSize(total)+"  ·  完成后校验 SHA-256，再打开系统安装确认");
+    });
+   }
+   public void onVerified(File apk){
+    runOnUiThread(()->{
+     UpdateDownloader self=holder[0];if(self==null||activeUpdateDownload!=self)return;
+     activeUpdateDownload=null;dismissUpdateDownloadDialog();
+     if(isDestroyed()||isFinishing())return;
+     readyUpdateFile=apk;readyUpdateInfo=info;openVerifiedUpdate(apk,info);
+    });
+   }
+   public void onFailed(String message){
+    runOnUiThread(()->{
+     UpdateDownloader self=holder[0];if(self==null||activeUpdateDownload!=self)return;
+     activeUpdateDownload=null;dismissUpdateDownloadDialog();
+     if(isDestroyed()||isFinishing())return;
+     showUpdateDownloadError(info,message);
+    });
+   }
+   public void onCancelled(){}
+  };
+  UpdateDownloader download=new UpdateDownloader(this,info,listener);holder[0]=download;
+  activeUpdateDownload=download;updateDownloadDialog=dialog;dialog.show();download.start();
+ }
+ void dismissUpdateDownloadDialog(){
+  AlertDialog dialog=updateDownloadDialog;updateDownloadDialog=null;
+  if(dialog!=null&&dialog.isShowing())try{dialog.dismiss();}catch(Exception ignored){}
+ }
+ void cancelUpdateDownload(){cancelUpdateDownload(true);}
+ void cancelUpdateDownload(boolean notify){
+  UpdateDownloader d=activeUpdateDownload;activeUpdateDownload=null;
+  dismissUpdateDownloadDialog();
+  if(d!=null)d.cancel();
+  if(notify&&!isDestroyed()&&!isFinishing())toast("已取消更新下载");
+ }
+ void showUpdateDownloadError(UpdateChecker.Info info,String message){
+  String detail=message==null||message.trim().isEmpty()?"未知错误":message;
+  new AlertDialog.Builder(this).setTitle("更新下载失败")
+   .setMessage(detail+"\n\n当前版本没有改变；未通过完整性校验的文件不会交给安装器。")
+   .setPositiveButton("重试",(d,w)->startUpdateDownload(info))
+   .setNegativeButton("关闭",null)
+   .setNeutralButton("查看发布页",(d,w)->openUpdateLink(info.releaseUrl)).show();
+ }
+ void openVerifiedUpdate(File apk,UpdateChecker.Info info){
+  if(apk==null||!apk.isFile()){report("无法安装更新","已校验的安装包不存在，请重新下载。");return;}
+  if(!getPackageManager().canRequestPackageInstalls()){
+   pendingUpdateInfo=info;
+   new AlertDialog.Builder(this).setTitle("安装包已校验")
+    .setMessage("帧迹 "+info.version+" 已下载并通过 SHA-256 校验。需要允许帧迹安装未知应用，才能打开系统安装确认界面。")
+    .setPositiveButton("前往授权",(d,w)->openUpdatePermissionSettings())
+    .setNegativeButton("取消",(d,w)->pendingUpdateInfo=null).show();
+   return;
+  }
+  try{
+   Uri uri=UpdateFileProvider.uriForFile(this);
+   Intent install=new Intent(Intent.ACTION_VIEW);
+   install.setDataAndType(uri,UpdateFileProvider.MIME_APK);
+   install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
+   install.setClipData(ClipData.newRawUri("FrameScope verified update",uri));
+   startActivity(install);
+  }catch(Exception e){report("无法打开系统安装器","安装包已通过校验，但没有打开系统安装确认界面：\n"+e.getMessage());}
  }
  void settings(){
   String current=UpdateChecker.installedVersion(this);
