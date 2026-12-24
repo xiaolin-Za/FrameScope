@@ -10,6 +10,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.ArrayList;
@@ -162,6 +163,8 @@ class IgniteTrend extends View {
     private long elapsedMs;
     private long elapsedWall;
     private long lastSampleGapMs;
+    private int cursor = -1;
+    private int drawableCount;
     private int fillTop = 0x55ff9a5a, fillBottom = 0x08ff9a5a, lineColor = 0xffef7547;
     private int dotHalo = 0x33ef7547, dotInner = 0xfffff6e5, dotCore = 0xffef7547;
 
@@ -177,6 +180,8 @@ class IgniteTrend extends View {
         elapsedWall = 0L;
         lastSampleGapMs = 0L;
         count = 0;
+        cursor = -1;
+        drawableCount = 0;
         invalidate();
     }
 
@@ -262,6 +267,8 @@ class IgniteTrend extends View {
         target = Math.max(times[0], Math.min(times[count - 1], target));
         int shown = 0;
         while (shown < count && times[shown] <= target) shown++;
+        drawableCount = shown;
+        if (cursor >= shown) cursor = shown - 1;
         boolean hasTail = false;
         float tail = Float.NaN;
         if (smooth && shown < count && target > times[shown - 1]) {
@@ -342,16 +349,56 @@ class IgniteTrend extends View {
         canvas.drawCircle(lastX, lastY, density * 3.8f, paint);
         paint.setColor(dotCore);
         canvas.drawCircle(lastX, lastY, density * 2.2f, paint);
+        if (cursor >= 0 && cursor < shown) {
+            float cursorX = left + (right - left) * Math.min(1f, times[cursor] / axisSpan);
+            float cursorY = bottom - (values[cursor] - min) / span * (bottom - top);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(density * 1.1f);
+            paint.setColor(0x88314f47);
+            canvas.drawLine(cursorX, top, cursorX, bottom, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(dotInner);
+            canvas.drawCircle(cursorX, cursorY, density * 5.2f, paint);
+            paint.setColor(lineColor);
+            canvas.drawCircle(cursorX, cursorY, density * 3.2f, paint);
+        }
         text.setColor(0xff5e766e);
         text.setTextSize(density * 10.5f);
         text.setTextAlign(Paint.Align.LEFT);
         canvas.drawText(String.format(Locale.US, "%.0f", max), left, density * 17f, text);
         text.setTextAlign(Paint.Align.RIGHT);
         text.setColor(0xff8b9a94);
-        float current = hasTail ? tail : values[shown - 1];
-        canvas.drawText(String.format(Locale.US, "当前 %.0f GFLOPS", current),
-                right, density * 17f, text);
+        if (cursor >= 0 && cursor < shown) {
+            canvas.drawText(String.format(Locale.US, "回看 %s · %.0f GFLOPS",
+                    mmss(times[cursor]), values[cursor]), right, density * 17f, text);
+        } else {
+            float current = hasTail ? tail : values[shown - 1];
+            canvas.drawText(String.format(Locale.US, "当前 %.0f GFLOPS", current),
+                    right, density * 17f, text);
+        }
         if (smooth && target < times[count - 1]) postInvalidateOnAnimation();
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+            if (drawableCount <= 0 || count <= 0) return false;
+            float left = density * 12f, right = getWidth() - density * 12f;
+            float fraction = Math.max(0f, Math.min(1f,
+                    (event.getX() - left) / Math.max(1f, right - left)));
+            long axisSpan = Math.max((long) (density * 100f), totalMs > 0 ? totalMs : elapsedMs);
+            long target = (long) (fraction * axisSpan);
+            int best = 0;
+            long distance = Long.MAX_VALUE;
+            for (int i = 0; i < drawableCount; i++) {
+                long d = Math.abs(times[i] - target);
+                if (d < distance) { distance = d; best = i; }
+            }
+            if (cursor != best) { cursor = best; invalidate(); }
+            return true;
+        }
+        return action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                || super.onTouchEvent(event);
     }
 }
 

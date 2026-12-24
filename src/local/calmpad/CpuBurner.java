@@ -1,5 +1,7 @@
 package local.calmpad;
 
+import android.os.Process;
+
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -58,7 +60,6 @@ final class CpuBurner {
    final int index=k;
    Thread t=new Thread(()->work(mode,index,running,completed,sink),"calmpad-cpu-burn-"+k);
    t.setDaemon(true);
-   t.setPriority(Thread.NORM_PRIORITY-1);
    workers[k]=t;
   }
   GpuEngine.StressResult result=new GpuEngine.StressResult();
@@ -112,6 +113,8 @@ final class CpuBurner {
  }
 
  private static void work(Mode mode,int index,AtomicBoolean running,AtomicLong completed,AtomicLong sink){
+  // Benchmark workers must not be deliberately below ordinary foreground priority.
+  Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND);
   long total=0;
   if(mode.doublePrecision){
    double a0=0.125+index*0.001,a1=a0+0.11,a2=a0+0.23,a3=a0+0.37;

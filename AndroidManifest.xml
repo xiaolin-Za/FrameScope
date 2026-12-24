@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.calmpad" android:versionCode="61" android:versionName="4.7.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.calmpad" android:versionCode="62" android:versionName="4.7.3">
 <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
 <uses-permission android:name="android.permission.INTERNET"/>
@@ -8,7 +8,8 @@
 <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
-<application android:extractNativeLibs="true" android:label="帧迹" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+<uses-permission android:name="android.permission.WAKE_LOCK"/>
+ <application android:extractNativeLibs="true" android:label="帧迹" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
 <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true"/>
 <provider android:name=".UpdateFileProvider" android:authorities="local.calmpad.updates" android:exported="false" android:grantUriPermissions="true"/>
 <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="local.calmpad.shizuku" android:multiprocess="false" android:enabled="true" android:exported="true" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
@@ -18,10 +19,14 @@
 <service android:name=".RemoteAgentService" android:exported="false" android:foregroundServiceType="specialUse">
 <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated USB performance monitoring relay that stops from the visible notification"/>
 </service>
+<service android:name=".ChargeLogService" android:exported="false" android:foregroundServiceType="specialUse">
+<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated automatic battery charging logger with a visible stop control"/>
+</service>
 <activity android:name=".Main" android:exported="true">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity>
-<activity android:name=".GpuLabActivity" android:exported="true"/>
+ <activity android:name=".GpuLabActivity" android:exported="true"/>
+ <activity android:name=".BenchmarkArchiveActivity" android:exported="false"/>
 <activity android:name=".RemoteConsoleActivity" android:exported="true"/>
 <activity android:name=".RemoteHostActivity" android:exported="true"/>
 <activity android:name=".TideActivity" android:exported="false" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"/></application></manifest>

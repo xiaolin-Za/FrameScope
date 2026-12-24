@@ -38,10 +38,21 @@ final class BatteryHistory {
   double avgW(){return durationMs>0?energyWh/(durationMs/3600000.):Double.NaN;}
   double avgTemp(){return tempWeight>0?tempWeighted/tempWeight:Double.NaN;}
  }
- final Mode charge=new Mode(),discharge=new Mode();int files,usedFiles;
+ static final class ChargeSession {
+  File file;
+  long startWall,durationMs,effectiveMs;
+  float startPct=Float.NaN,endPct=Float.NaN,peakTemp=Float.NaN;
+  double energyWh,peakW,avgW=Double.NaN;
+  int samples;
+  boolean active;
+  double deltaPct(){return Float.isFinite(startPct)&&Float.isFinite(endPct)?endPct-startPct:Double.NaN;}
+ }
+ final Mode charge=new Mode(),discharge=new Mode();int files,usedFiles,autoFiles,autoUsedFiles;
  static BatteryHistory load(File[] fs){
   BatteryHistory h=new BatteryHistory();h.files=fs==null?0:fs.length;if(fs==null)return h;
   for(File f:fs)try{
+   boolean automatic=f.getName().startsWith("charge-");
+   if(automatic)h.autoFiles++;
    ArrayList<Sample> rows=rows(f);Curve cc=null,cd=null;boolean localC=false,localD=false;Sample prev=null;
    String stamp=fileStamp(f);
    for(Sample s:rows){
@@ -62,8 +73,37 @@ final class BatteryHistory {
    if(localC){h.charge.sessions++;if(h.charge.curve==null)h.charge.curve=cc;}
    if(localD){h.discharge.sessions++;if(h.discharge.curve==null)h.discharge.curve=cd;}
    if(localC||localD)h.usedFiles++;
+   if(automatic&&(localC||localD))h.autoUsedFiles++;
   }catch(Exception ignored){}
   return h;
+ }
+ static ArrayList<ChargeSession> chargeSessions(File[] fs){
+  ArrayList<ChargeSession> out=new ArrayList<>();if(fs==null)return out;
+  for(File f:fs){
+   if(!f.getName().startsWith("charge-"))continue;
+   try{
+    long base=fileTimestamp(f);if(base<=0)continue;
+    ChargeSession session=new ChargeSession();session.file=f;
+    Sample prev=null;long first=-1,last=-1;double energy=0,peakW=0;int count=0;
+    for(Sample s:rows(f)){
+     float watts=Float.isFinite(s.v[9])?Math.abs(s.v[9]):Float.NaN;
+     if(!(s.v[32]>0f)||!Float.isFinite(watts)){prev=null;continue;}
+     if(first<0){first=s.time;session.startPct=s.v[10];}
+     last=s.time;session.endPct=s.v[10];count++;
+     if(Float.isFinite(s.v[8]))session.peakTemp=Float.isFinite(session.peakTemp)?Math.max(session.peakTemp,s.v[8]):s.v[8];
+     peakW=Math.max(peakW,watts);
+     if(prev!=null){long dt=s.time-prev.time;if(dt>0&&dt<=11000){session.effectiveMs+=dt;energy+=watts*dt/3600000.0;}}
+     prev=s;
+    }
+    if(first<0||count==0)continue;
+    session.startWall=base+first;session.durationMs=Math.max(0,last-first);session.samples=count;
+    session.energyWh=energy;session.peakW=peakW;
+    session.avgW=session.effectiveMs>0?energy/(session.effectiveMs/3600000.0):Double.NaN;
+    session.active=f.equals(ChargeLogService.activeFile);
+    out.add(session);
+   }catch(Exception ignored){}
+  }
+  return out;
  }
  private static boolean finite(float v){return Float.isFinite(v);}
  private static ArrayList<Sample> rows(File f)throws Exception{
@@ -74,7 +114,11 @@ final class BatteryHistory {
   return values;
  }
  private static String fileStamp(File f){
-  try{return new SimpleDateFormat("MM-dd HH:mm",Locale.CHINA).format(new Date(Long.parseLong(f.getName().substring(4,f.getName().length()-4))))+" 录制";}
+  try{String n=f.getName();long stamp=Long.parseLong(n.substring(n.lastIndexOf('-')+1,n.lastIndexOf('.')));return new SimpleDateFormat("MM-dd HH:mm",Locale.CHINA).format(new Date(stamp))+(n.startsWith("charge-")?" 自动充电":" 录制");}
   catch(Exception e){return "最近一次录制";}
+ }
+ private static long fileTimestamp(File f){
+  try{String n=f.getName();return Long.parseLong(n.substring(n.lastIndexOf('-')+1,n.lastIndexOf('.')));}
+  catch(Exception e){return 0L;}
  }
 }

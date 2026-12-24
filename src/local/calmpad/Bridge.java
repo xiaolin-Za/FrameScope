@@ -125,6 +125,8 @@ public final class Bridge extends IBridge.Stub {
    String s;while((s=r.readLine())!=null)if(s.startsWith("Swap")||s.startsWith("Mem"))out.append(s).append('\n');
   }
   String t=exec("dumpsys","thermalservice");
+  Matcher status=Pattern.compile("Thermal Status:\\s*(\\d+)").matcher(t);
+  if(status.find())out.append("thermal_status ").append(status.group(1)).append('\n');
   int start=t.indexOf("Current temperatures from HAL:");
   if(start>=0){
    Matcher m=Pattern.compile("mValue=([0-9.]+), mType=([01]), mName=(CPU|GPU)").matcher(t.substring(start));
@@ -151,6 +153,32 @@ public final class Bridge extends IBridge.Stub {
    String s;while((s=r.readLine())!=null)if(s.matches("^(SwapTotal|SwapFree|Cached|MemAvailable):.*"))info.append(s).append(" ");
   }catch(Exception ignored){}
   return line("/proc/stat")+"\n"+freqs+"\n"+info;
+ }
+ /** Cumulative per-UID rx+tx bytes from the system's compact TrafficStats map. */
+ static String networkUidBytes()throws Exception{
+  String dump=exec("dumpsys","netstats","--uid");
+  String marker="mAppUidStatsMap:";
+  int start=dump.indexOf(marker);
+  if(start<0)return "";
+  StringBuilder out=new StringBuilder();
+  boolean found=false;
+  for(String line:dump.substring(start+marker.length()).split("\n")){
+   String t=line.trim();
+   if(t.isEmpty()){if(found)break;else continue;}
+   String[] c=t.split("\\s+");
+   if(c.length==5){
+    try{
+     long uid=Long.parseLong(c[0]),rx=Long.parseLong(c[1]),tx=Long.parseLong(c[3]);
+     if(uid<0||rx<0||tx<0)continue;
+     found=true;
+     long total=rx>Long.MAX_VALUE-tx?Long.MAX_VALUE:rx+tx;
+     out.append(uid).append(' ').append(total).append('\n');
+     continue;
+    }catch(NumberFormatException ignored){}
+   }
+   if(found)break;
+  }
+  return out.toString();
  }
  public synchronized String call(int action,String pkg,int uid){
   try{
@@ -180,7 +208,12 @@ public final class Bridge extends IBridge.Stub {
     if(k<0)return "";Matcher m=Pattern.compile("mValue=([0-9.]+), mType=\\d+, mName=([\\w.-]+),").matcher(data.substring(k));
     StringBuilder b=new StringBuilder();while(m.find())b.append(m.group(2)).append("  ").append(m.group(1)).append(" °C\n");return b.toString();
    }
-   if(action==13)return deviceSnapshot();if(action==12)return frames(); if(action==11)return Frequency.trace();if(action==9)return exec("ps","-A","-o","UID,PID,PPID,RSS,STAT,TIME+,NAME"); if(action==8)return sample(); if(action==10)return exec("dumpsys","thermalservice"); if(action==0)return exec("ps","-A","-o","UID,RSS")+"\n#\n"+exec("cmd","appops","query-op","--user","0",OP,"ignore");
+   if(action==29){
+    if(!"true".equals(pkg)&&!"false".equals(pkg))return "参数错误";
+    exec("cmd","power","set-fixed-performance-mode-enabled",pkg);
+    return "OK";
+   }
+   if(action==28)return networkUidBytes();if(action==13)return deviceSnapshot();if(action==12)return frames(); if(action==11)return Frequency.trace();if(action==9)return exec("ps","-A","-o","UID,PID,PPID,RSS,STAT,TIME+,NAME"); if(action==8)return sample(); if(action==10)return exec("dumpsys","thermalservice"); if(action==0)return exec("ps","-A","-o","UID,RSS")+"\n#\n"+exec("cmd","appops","query-op","--user","0",OP,"ignore");
    if(uid<10000||uid>19999||!pkg.matches("[a-zA-Z][a-zA-Z0-9_.]+")||pkg.equals("local.calmpad")||pkg.equals("moe.shizuku.privileged.api"))return "受保护";
     String list=exec("pm","list","packages","-3","-U","--user","0","--uid",String.valueOf(uid));
     if(!list.equals("package:"+pkg+" uid:"+uid))return "包名变化或共享 UID";
@@ -213,5 +246,3 @@ public final class Bridge extends IBridge.Stub {
   }catch(Exception e){return "操作未确认，请刷新检查";}
  }
 }
-
-

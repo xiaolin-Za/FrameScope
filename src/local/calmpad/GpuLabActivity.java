@@ -34,6 +34,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -101,7 +102,7 @@ public class GpuLabActivity extends Activity {
             {"FP32 单精度", "半精度 mediump", "FP32 矩阵向量", "INT32 整数", "内存带宽"};
     private static final String[] HW_TITLES = {
             "GPU 温度", "CPU 温度", "GPU 负载", "CPU 负载", "CPU 最高频", "可用内存",
-            "放电功耗", "充电功率", "电池电量", "电池温度", "电池电压", "电池电流",
+            "电池净放电", "电池净充入", "电池电量", "电池温度", "电池电压", "电池电流",
             "屏幕刷新率", "GPU 频率（点按采样）"
     };
     private static final int HW_METRIC_COUNT = 14;
@@ -109,11 +110,11 @@ public class GpuLabActivity extends Activity {
     private static final int CURVE_COUNT = 8;
     private static final long DEFAULT_CURVE_MASK = (1L << 0) | (1L << 1);
     private static final String[] CURVE_TITLES = {
-            "温度曲线", "功率曲线", "CPU 频率曲线", "负载曲线",
+            "温度曲线", "电池净功率曲线", "CPU 频率曲线", "负载曲线",
             "可用内存曲线", "电池温度曲线", "电池电量曲线", "电池电流曲线"
     };
-    private static final String[] CURVE_SERIES_A = {"GPU", "放电", "最高频", "GPU", "可用", "电池", "电量", "电流"};
-    private static final String[] CURVE_SERIES_B = {"CPU", "充电", "", "CPU", "", "", "", ""};
+    private static final String[] CURVE_SERIES_A = {"GPU", "净放电", "2核", "GPU", "可用", "电池", "电量", "电流"};
+    private static final String[] CURVE_SERIES_B = {"CPU", "净充入", "6核", "CPU", "", "", "", ""};
     private static final String[] CURVE_UNITS = {"°C", "W", "MHz", "%", "GiB", "°C", "%", "mA"};
     private static final int[] CURVE_DECIMALS = {1, 1, 0, 0, 2, 1, 0, 0};
     private static final int[] CURVE_COLOR_A = {
@@ -121,7 +122,7 @@ public class GpuLabActivity extends Activity {
             0xff7fd1ff, 0xffffc67a, 0xff9fe8a8, 0xffe2b8ff
     };
     private static final int[] CURVE_COLOR_B = {
-            0xff8debd0, 0xff75d9f0, 0, 0xff8debd0, 0, 0, 0, 0
+            0xff8debd0, 0xff75d9f0, 0xffffd166, 0xff8debd0, 0, 0, 0, 0
     };
     private static final int[] CURVE_ORDER = {1, 0, 2, 3, 4, 5, 6, 7};
     private static final int[] HW_REFRESH_MS = {500, 1000, 2000, 5000};
@@ -133,6 +134,7 @@ public class GpuLabActivity extends Activity {
     private final ExecutorService engineExec = Executors.newSingleThreadExecutor();
     private final ExecutorService telemetryExec = Executors.newSingleThreadExecutor();
     private final ExecutorService freqExec = Executors.newSingleThreadExecutor();
+    private final ExecutorService perfExec = Executors.newSingleThreadExecutor();
     private final ArrayList<GpuEngine.StressSample> liveStress = new ArrayList<>();
     private final ArrayList<Record> records = new ArrayList<>();
 
@@ -144,6 +146,12 @@ public class GpuLabActivity extends Activity {
     private boolean ready;
     private boolean busy;
     private boolean stressRunning;
+    private static final String PERF_OPT_IN = "perf_request_opt_in";
+    private static final String PERF_HELD = "perf_request_held";
+    private boolean perfRequestOptIn;
+    private boolean perfHeld;
+    private boolean perfReleasing;
+    private String perfError = "";
     private static final int MODE_GPU = 0, MODE_CPU = 1, MODE_DUAL = 2;
     private int stressMode = MODE_DUAL, runMode = MODE_GPU;
     private int runCpuThreads;
@@ -207,6 +215,7 @@ public class GpuLabActivity extends Activity {
     private long quickBestScore = -1;
     private TextView stressStart;
     private TextView stressModeNote;
+    private TextView perfChip, perfStatus;
     private TextView stressMaxTempLabel;
     private TextView stressCurrent;
     private TextView stressAverage;
@@ -239,6 +248,9 @@ public class GpuLabActivity extends Activity {
     private TextView telemetrySource;
     private LinearLayout historyList;
     private TextView clearHistory;
+    private boolean historyExpanded;
+    private BenchmarkArchive.Data runArchive;
+    private ScrollView mainScroll;
 
     private static final class QuickRow {
         LinearLayout box;
@@ -254,6 +266,10 @@ public class GpuLabActivity extends Activity {
         float gpuLoad = -1;
         float cpuLoad = -1;
         float cpuMaxMhz = -1;
+        float cpuTwoMaxMhz = -1;
+        float cpuSixMaxMhz = -1;
+        float[] cpuFreqMhz = {-1, -1, -1, -1, -1, -1, -1, -1};
+        int thermalStatus = -1;
         float memAvailGiB = -1;
         float memTotalGiB = -1;
         float refreshHz = -1;
@@ -297,6 +313,7 @@ public class GpuLabActivity extends Activity {
         double cpuRetention = -1;
         String cpuMode = "";
         String mode = "";
+        String archiveId = "";
 
         JSONObject toJson() throws Exception {
             JSONObject o = new JSONObject();
@@ -326,6 +343,7 @@ public class GpuLabActivity extends Activity {
             o.put("cpuRetention", cpuRetention);
             o.put("cpuMode", cpuMode == null ? "" : cpuMode);
             o.put("mode", mode == null ? "" : mode);
+            o.put("archiveId", archiveId == null ? "" : archiveId);
             return o;
         }
 
@@ -357,6 +375,7 @@ public class GpuLabActivity extends Activity {
             r.cpuRetention = o.optDouble("cpuRetention", -1);
             r.cpuMode = o.optString("cpuMode", "");
             r.mode = o.optString("mode", "");
+            r.archiveId = o.optString("archiveId", "");
             return r;
         }
     }
@@ -371,6 +390,8 @@ public class GpuLabActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        perfRequestOptIn = prefs.getBoolean(PERF_OPT_IN, false);
+        perfHeld = prefs.getBoolean(PERF_HELD, false);
         quickBestScore = prefs.getLong(BEST_SCORE, -1);
         stressDurationS = prefs.getInt("stress_duration_s", 60);
         if (stressDurationS != 0
@@ -395,6 +416,8 @@ public class GpuLabActivity extends Activity {
         renderHistory();
         showIdleHero();
         applyTelemetry(latest);
+        updatePerformanceUi();
+        if (perfHeld) releasePerformanceRequestAsync();
         engine = new GpuEngine();
         engineExec.execute(() -> {
             try {
@@ -422,6 +445,8 @@ public class GpuLabActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();refreshTide();
+        if (busy && perfRequestOptIn) requestPerformanceForRun();
+        else if (perfHeld && !busy) releasePerformanceRequestAsync();
         telemetryRunning = true;
         ui.removeCallbacks(telemetryTick);
         ui.post(telemetryTick);
@@ -429,6 +454,7 @@ public class GpuLabActivity extends Activity {
 
     @Override
     protected void onPause() {
+        releasePerformanceRequestAsync();
         telemetryRunning = false;
         ui.removeCallbacks(telemetryTick);
         super.onPause();
@@ -436,6 +462,7 @@ public class GpuLabActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        releasePerformanceRequestBlocking();
         destroyed = true;
         runToken++;
         cancel.set(true);
@@ -448,6 +475,7 @@ public class GpuLabActivity extends Activity {
         cpuExec.shutdownNow();
         telemetryExec.shutdownNow();
         freqExec.shutdownNow();
+        perfExec.shutdownNow();
         super.onDestroy();
     }
 
@@ -550,6 +578,7 @@ public class GpuLabActivity extends Activity {
 
     private void buildUi() {
         ScrollView scroll = new ScrollView(this);
+        mainScroll = scroll;
         scroll.setBackgroundColor(BG);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(true);
@@ -917,6 +946,19 @@ public class GpuLabActivity extends Activity {
         addM(card, modeRow, -1, -2, 0, 0, 2, 0, 0);
         stressModeNote = text("", 11.5f, SOFT, false);
         addM(card, stressModeNote, -1, -2, 0, 0, 5, 0, 0);
+        LinearLayout perfBox = colBox();
+        perfBox.setBackground(rounded(0xfff4f6ef, 14));
+        perfBox.setPadding(dp(10), dp(7), dp(10), dp(7));
+        perfChip = text("", 12, INK, true);
+        perfChip.setGravity(Gravity.CENTER);
+        perfChip.setPadding(dp(10), dp(6), dp(10), dp(6));
+        perfChip.setBackground(rounded(0xffe9efe8, 11));
+        perfChip.setOnClickListener(v -> togglePerformanceRequest());
+        addM(perfBox, perfChip, -2, -2, 0, 0, 0, 4, 0);
+        perfStatus = text("", 11, SOFT, false);
+        perfStatus.setLineSpacing(0, 1.12f);
+        addM(perfBox, perfStatus, -1, -2, 0, 0, 4, 0, 0);
+        addM(card, perfBox, -1, -2, 0, 0, 7, 0, 0);
         addKernelChooser(card);
         addCpuKernelChooser(card);
         LinearLayout controls = phone ? colBox() : rowBox();
@@ -1298,7 +1340,7 @@ public class GpuLabActivity extends Activity {
         add(card, hwGrid, -1, -2, 0);
         battDetailVal = text("电池信息等待中…", 11.5f, 0xffa9c9bd, false);
         addM(card, battDetailVal, -1, -2, 0, 0, 10, 0, 0);
-        powerHintVal = text("电池净功率按电流方向拆成放电与充电两项。", 11, 0xff91b6aa, false);
+        powerHintVal = text("电池净功率按电流方向显示净充入或净放电（供电缺口）；它不是整机功耗。", 11, 0xff91b6aa, false);
         powerHintVal.setLineSpacing(dp(2), 1.12f);
         addM(card, powerHintVal, -1, -2, 0, 0, 4, 0, 0);
         curveContainer = colBox();
@@ -1656,7 +1698,7 @@ public class GpuLabActivity extends Activity {
         clearHistory = text("清空", 11.5f, CORAL, true);
         clearHistory.setGravity(Gravity.CENTER);
         clearHistory.setPadding(dp(9), dp(5), dp(9), dp(5));
-        clearHistory.setOnClickListener(v -> confirmClearHistory());
+        clearHistory.setOnClickListener(v -> { historyExpanded = !historyExpanded; renderHistory(); });
         add(head, clearHistory, -2, -2, 0);
         addM(card, head, -1, -2, 0, 0, 0, 0, 4);
         historyList = colBox();
@@ -1691,6 +1733,138 @@ public class GpuLabActivity extends Activity {
         heroSub.setText("CPU、GPU 各自可调内核与时长 · 潮汐环站 3D 压力独立保留");
         dial.setAccent(ORANGE);
         dial.setState(0, "待命", stressMode == MODE_DUAL ? "双烤" : stressMode == MODE_CPU ? "CPU 浮点" : "GPU 算力");
+    }
+
+    private void togglePerformanceRequest() {
+        if (busy || perfReleasing) return;
+        perfRequestOptIn = !perfRequestOptIn;
+        prefs.edit().putBoolean(PERF_OPT_IN, perfRequestOptIn).apply();
+        perfError = "";
+        if (!perfRequestOptIn && perfHeld) releasePerformanceRequestAsync();
+        updatePerformanceUi();
+    }
+
+    private void requestPerformanceForRun() {
+        if (!perfRequestOptIn || perfHeld || perfReleasing) return;
+        IBridge api = bridge;
+        if (api == null) {
+            perfError = "请求失败：Shizuku 未连接";
+            updatePerformanceUi();
+            return;
+        }
+        try {
+            String reply = api.call(29, "true", 0);
+            if (!"OK".equals(reply)) throw new IOException(reply == null ? "系统未确认" : reply);
+            perfHeld = true;
+            perfError = "";
+            prefs.edit().putBoolean(PERF_HELD, true).commit();
+        } catch (Throwable t) {
+            perfError = "请求失败：" + perfMessage(t);
+        }
+        updatePerformanceUi();
+    }
+
+    private void releasePerformanceRequestAsync() {
+        if (!perfHeld || perfReleasing) return;
+        perfReleasing = true;
+        perfError = "";
+        updatePerformanceUi();
+        final IBridge api = bridge;
+        perfExec.execute(() -> {
+            boolean ok = false;
+            String error = null;
+            try {
+                if (api == null) throw new IOException("Shizuku 未连接");
+                String reply = api.call(29, "false", 0);
+                if (!"OK".equals(reply)) throw new IOException(reply == null ? "系统未确认" : reply);
+                ok = true;
+            } catch (Throwable t) {
+                error = perfMessage(t);
+            }
+            final boolean success = ok;
+            final String failure = error;
+            ui.post(() -> {
+                if (destroyed) return;
+                perfReleasing = false;
+                if (success) {
+                    perfHeld = false;
+                    prefs.edit().remove(PERF_HELD).apply();
+                    perfError = "";
+                } else {
+                    perfError = "恢复失败：" + failure + "（稍后重试）";
+                }
+                updatePerformanceUi();
+                if (success && busy && perfRequestOptIn && telemetryRunning) requestPerformanceForRun();
+            });
+        });
+    }
+
+    /** Best-effort synchronous restore for Activity teardown; marker stays for next launch on failure. */
+    private void releasePerformanceRequestBlocking() {
+        if ((!perfHeld && !prefs.getBoolean(PERF_HELD, false))) return;
+        IBridge api = bridge;
+        if (api == null) return;
+        try {
+            String reply = api.call(29, "false", 0);
+            if (!"OK".equals(reply)) return;
+            perfHeld = false;
+            perfReleasing = false;
+            prefs.edit().remove(PERF_HELD).commit();
+        } catch (Throwable ignored) {}
+    }
+
+    private static String perfMessage(Throwable t) {
+        String message = t.getMessage();
+        if (message == null || message.isEmpty()) message = t.toString();
+        return message.length() > 80 ? message.substring(0, 80) : message;
+    }
+
+    private static String thermalLabel(int status) {
+        switch (status) {
+            case 0: return "正常";
+            case 1: return "轻度热节流";
+            case 2: return "中度热节流";
+            case 3: return "重度热节流";
+            case 4: return "严重热节流";
+            case 5: return "紧急热限制";
+            case 6: return "关机热保护";
+            default: return "未读取";
+        }
+    }
+
+    private static String clusterFrequencies(float[] values) {
+        if (values == null) return "—";
+        StringBuilder out = new StringBuilder();
+        int i = 0;
+        while (i < values.length) {
+            if (!(values[i] > 0)) { i++; continue; }
+            int start = i, end = i;
+            while (end + 1 < values.length && values[end + 1] > 0
+                    && Math.abs(values[end + 1] - values[i]) < 0.005f) end++;
+            if (out.length() > 0) out.append(" · ");
+            out.append(start == end ? "核心" + start + " " : "核心" + start + "–" + end + " ");
+            out.append(String.format(Locale.US, "%.2f GHz", values[i] / 1000f));
+            i = end + 1;
+        }
+        return out.length() == 0 ? "—" : out.toString();
+    }
+
+    private void updatePerformanceUi() {
+        if (perfChip == null) return;
+        perfChip.setText(perfRequestOptIn ? "系统性能请求：开（实验）" : "系统性能请求：关");
+        Motion.tint(perfChip, perfRequestOptIn ? 0xffb65a2f : 0xffe9efe8,
+                perfRequestOptIn ? 0xfffffff5 : INK);
+        perfChip.setAlpha(busy || perfReleasing ? 0.55f : 1f);
+        String head;
+        if (perfReleasing) head = "正在恢复系统性能设置…";
+        else if (!perfError.isEmpty()) head = perfError;
+        else if (perfHeld) head = "已请求固定性能模式（实验），测试结束自动恢复。";
+        else if (perfRequestOptIn) head = "开启：开始测试时请求，结束或离开页面自动恢复。";
+        else head = "关闭：系统按默认调度运行。";
+        String freq = latest == null ? "—" : clusterFrequencies(latest.cpuFreqMhz);
+        String thermal = latest == null ? "未读取" : thermalLabel(latest.thermalStatus);
+        perfStatus.setText(head + "\n当前核心频率：" + freq + " · 温控：" + thermal
+                + "\n固定性能模式锁定的是可持续工作点，不等于最高频率。");
     }
 
     private void updateControls() {
@@ -1732,6 +1906,7 @@ public class GpuLabActivity extends Activity {
         updateKernelChips();
         updateCpuKernelChips();
         updateStressModeChips();
+        updatePerformanceUi();
     }
 
     private void updateDurationChips() {
@@ -1850,6 +2025,25 @@ public class GpuLabActivity extends Activity {
         if (Double.isFinite(t.dischargeW)) runMaxDischarge = Math.max(runMaxDischarge, t.dischargeW);
         if (Double.isFinite(t.chargeW)) runMaxCharge = Math.max(runMaxCharge, t.chargeW);
         if (t.batteryPct >= 0) runMinBattery = Math.min(runMinBattery, Math.round(t.batteryPct));
+        if (runArchive != null && busy && stressRunning) {
+            BenchmarkArchive.HardwarePoint p = new BenchmarkArchive.HardwarePoint();
+            p.elapsedMs = Math.max(0L, SystemClock.elapsedRealtime() - stressStartedAt);
+            p.gpuTemp = t.gpuTemp;
+            p.cpuTemp = t.cpuTemp;
+            p.batteryTemp = t.batteryTemp;
+            p.batteryW = Double.isFinite(t.netW) ? (float) t.netW : Float.NaN;
+            p.batteryPct = t.batteryPct;
+            p.batteryVoltage = t.batteryVoltage;
+            p.currentMa = Double.isFinite(t.currentMa) ? (float) t.currentMa : Float.NaN;
+            p.cpuMaxMhz = t.cpuMaxMhz;
+            p.cpuTwoMaxMhz = t.cpuTwoMaxMhz;
+            p.cpuSixMaxMhz = t.cpuSixMaxMhz;
+            p.gpuLoad = t.gpuLoad;
+            p.cpuLoad = t.cpuLoad;
+            p.memAvailableGiB = t.memAvailGiB;
+            p.thermalStatus = t.thermalStatus;
+            runArchive.hardware.add(p);
+        }
     }
 
     private void startQuick() {
@@ -1858,6 +2052,12 @@ public class GpuLabActivity extends Activity {
             Toast.makeText(this, "正在采样 GPU 频率，请稍候再开始", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (perfReleasing) {
+            Toast.makeText(this, "正在恢复上次性能设置，请稍候再开始", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        requestPerformanceForRun();
+        runArchive = null;
         busy = true;
         stressRunning = false;
         cancel.set(false);
@@ -1941,6 +2141,8 @@ public class GpuLabActivity extends Activity {
         if (destroyed || token != runToken) return;
         busy = false;
         stressRunning = false;
+        runArchive = null;
+        releasePerformanceRequestAsync();
         currentQuick = result;
         double score = scoreOf(result);
         if (score > 0) {
@@ -1992,6 +2194,7 @@ public class GpuLabActivity extends Activity {
         if (destroyed || token != runToken) return;
         busy = false;
         stressRunning = false;
+        releasePerformanceRequestAsync();
         cancel.set(false);
         setPill(quickStatus, "已停止", 0xfff4ead8, 0xff856226);
         renderQuickScores();
@@ -2011,6 +2214,8 @@ public class GpuLabActivity extends Activity {
         cancel.set(true);
         busy = false;
         stressRunning = false;
+        runArchive = null;
+        releasePerformanceRequestAsync();
         ui.removeCallbacks(stressUpdater);
         if (quick) renderQuickScores();
         fail("测试未完成", t);
@@ -2033,8 +2238,14 @@ public class GpuLabActivity extends Activity {
             Toast.makeText(this, "正在采样 GPU 频率，请稍候再开始", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (perfReleasing) {
+            Toast.makeText(this, "正在恢复上次性能设置，请稍候再开始", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        requestPerformanceForRun();
         final GpuEngine.Mode gpuMode = kernelMode();
         final CpuBurner.Mode cpuMode = cpuKernelMode();
+        runArchive = new BenchmarkArchive.Data();
         busy = true;
         stressRunning = true;
         runMode = wantedMode;
@@ -2221,6 +2432,7 @@ public class GpuLabActivity extends Activity {
         if ((gpuActive(runMode) && !gpuResultReady) || (cpuActive(runMode) && !cpuResultReady)) return;
         busy = false;
         stressRunning = false;
+        releasePerformanceRequestAsync();
         cancel.set(false);
         ui.removeCallbacks(stressUpdater);
         GpuEngine.StressResult gpu = gpuActive(runMode) ? runGpuResult : null;
@@ -2228,6 +2440,7 @@ public class GpuLabActivity extends Activity {
         boolean gpuData = gpu != null && !gpu.samples.isEmpty();
         boolean cpuData = cpu != null && !cpu.samples.isEmpty();
         if (!gpuData && !cpuData) {
+            runArchive = null;
             setPill(stressStatus, "已停止", 0xfff4ead8, 0xff856226);
             stressStatusLine.setText("没有采集到有效样本，本次不留下成绩。");
             dial.setAccent(ORANGE);
@@ -2331,6 +2544,29 @@ public class GpuLabActivity extends Activity {
             rec.cpuRetention = cpu.retentionPct;
             rec.cpuMode = cpu.modeLabel;
         }
+        BenchmarkArchive.Data archive = runArchive;
+        runArchive = null;
+        if (archive != null) {
+            if (gpuData) for (GpuEngine.StressSample s : gpu.samples) {
+                BenchmarkArchive.GflopsPoint p = new BenchmarkArchive.GflopsPoint();
+                p.elapsedMs = s.elapsedMs;
+                p.gflops = s.gflops;
+                archive.gpu.add(p);
+            }
+            if (cpuData) for (GpuEngine.StressSample s : cpu.samples) {
+                BenchmarkArchive.GflopsPoint p = new BenchmarkArchive.GflopsPoint();
+                p.elapsedMs = s.elapsedMs;
+                p.gflops = s.gflops;
+                archive.cpu.add(p);
+            }
+            String id = String.valueOf(rec.time);
+            try {
+                BenchmarkArchive.save(this, id, archive);
+                rec.archiveId = id;
+            } catch (Throwable t) {
+                Log.w(TAG, "Could not save point archive", t);
+            }
+        }
         addRecord(rec);
         updateControls();
     }
@@ -2415,6 +2651,7 @@ public class GpuLabActivity extends Activity {
                     float cpuTemp = -1;
                     float gpuLoad = -1;
                     float cpuMaxMhz = -1;
+                    java.util.Arrays.fill(out.cpuFreqMhz, -1);
                     float memAvail = -1;
                     float memTotal = -1;
                     long cpuTotal = 0;
@@ -2423,7 +2660,9 @@ public class GpuLabActivity extends Activity {
                         String[] q = row.trim().split("\\s+");
                         if (q.length == 0) continue;
                         try {
-                            if (q[0].equals("thermal") && q.length >= 3) {
+                            if (q[0].equals("thermal_status") && q.length >= 2) {
+                                out.thermalStatus = Integer.parseInt(q[1]);
+                            } else if (q[0].equals("thermal") && q.length >= 3) {
                                 int type = Integer.parseInt(q[1]);
                                 float value = Float.parseFloat(q[2]);
                                 if (type == 1) {
@@ -2440,6 +2679,8 @@ public class GpuLabActivity extends Activity {
                             } else if (q[0].equals("freq") && q.length >= 3) {
                                 float mhz = Float.parseFloat(q[2]) / 1000f;
                                 if (mhz > cpuMaxMhz) cpuMaxMhz = mhz;
+                                int core = Integer.parseInt(q[1]);
+                                if (core >= 0 && core < out.cpuFreqMhz.length) out.cpuFreqMhz[core] = mhz;
                             } else if (q[0].equals("cpu") && q.length >= 9) {
                                 long total = 0;
                                 for (int j = 1; j <= 8; j++) total += Long.parseLong(q[j]);
@@ -2458,6 +2699,8 @@ public class GpuLabActivity extends Activity {
                     out.cpuTemp = cpuTemp;
                     out.gpuLoad = gpuLoad;
                     out.cpuMaxMhz = cpuMaxMhz;
+                    out.cpuTwoMaxMhz = CpuClusters.twoMax(out.cpuFreqMhz);
+                    out.cpuSixMaxMhz = CpuClusters.sixMax(out.cpuFreqMhz);
                     out.memAvailGiB = memAvail;
                     out.memTotalGiB = memTotal;
                     if (cpuTotal > 0) {
@@ -2484,7 +2727,8 @@ public class GpuLabActivity extends Activity {
                     t.cpuTemp >= 0 ? t.cpuTemp : Float.NaN);
             curveCharts[1].add(Double.isFinite(t.dischargeW) ? (float) t.dischargeW : Float.NaN,
                     Double.isFinite(t.chargeW) ? (float) t.chargeW : Float.NaN);
-            curveCharts[2].add(t.cpuMaxMhz >= 0 ? t.cpuMaxMhz : Float.NaN, Float.NaN);
+            curveCharts[2].add(t.cpuTwoMaxMhz > 0 ? t.cpuTwoMaxMhz : Float.NaN,
+                    t.cpuSixMaxMhz > 0 ? t.cpuSixMaxMhz : Float.NaN);
             curveCharts[3].add(t.gpuLoad >= 0 ? t.gpuLoad : Float.NaN,
                     t.cpuLoad >= 0 ? t.cpuLoad : Float.NaN);
             curveCharts[4].add(t.memAvailGiB >= 0 ? t.memAvailGiB : Float.NaN, Float.NaN);
@@ -2525,16 +2769,16 @@ public class GpuLabActivity extends Activity {
             hint = "功率暂不可用。";
         } else if (t.plugged != 0) {
             if (Double.isFinite(t.dischargeW) && t.dischargeW > BatteryGauge.POWER_EPSILON_W) {
-                hint = "外接电源已接入，但电池仍在净放电；「放电功耗」是电池缺口，不是整机总功耗。";
+                hint = "外接电源已接入，但电池仍在净放电；「电池净放电」是充电供给不足时电池承担的缺口，不是整机总功耗。";
             } else if (Double.isFinite(t.chargeW) && t.chargeW > BatteryGauge.POWER_EPSILON_W) {
-                hint = "外接电源正在给电池净充电；「充电功率」只算电池侧，不等于充电器总输出或整机功耗。";
+                hint = "外接电源正在给电池净充电；「电池净充入」是供完整机后进入电池的部分，不是充电器输出或整机功耗。";
             } else {
-                hint = "外接供电，电池净电流接近 0：电池读数不能代表整机功耗。";
+                hint = "外接供电，电池净电流接近 0：电池侧的净流动不能代表整机功耗。";
             }
         } else {
-            hint = "电池供电：「放电功耗」≈整机即时功耗，充电功率为 —。";
+            hint = "未接外接电源：整机由电池供电，「电池净放电」≈整机即时功耗，此时净充入为 —。";
         }
-        hint += " 要测负载功耗，请拔掉外接电源。";
+        hint += " 插电时只能读电池侧净功率；要测整机负载功耗，请拔掉外接电源。";
         hint = "本机 CPU / GPU 等能耗通道均返回 0，无法精确拆分到各部件。" + hint;
         if (t.unitCalibrated) hint = "已校准 MagicOS 的 mA 上报。" + hint;
         powerHintVal.setText(hint);
@@ -2542,17 +2786,20 @@ public class GpuLabActivity extends Activity {
                 : !t.hasBridge ? "仅电池 · Shizuku 未连接"
                 : t.unitCalibrated ? "Shizuku · 已校准" : "Shizuku 遥测");
         telemetrySource.setTextColor(t.hasBridge ? 0xffa9e9d5 : 0xffffc09a);
+        updatePerformanceUi();
     }
 
     private void updateCurveLegends(Telemetry t) {
         curveLegendA[0].setText("GPU " + temp(t.gpuTemp));
         curveLegendB[0].setText("CPU " + temp(t.cpuTemp));
-        curveLegendA[1].setText("放电 "
+        curveLegendA[1].setText("净放电 "
                 + (Double.isFinite(t.dischargeW) ? power(t.dischargeW) : "—"));
-        curveLegendB[1].setText("充电 "
+        curveLegendB[1].setText("净充入 "
                 + (Double.isFinite(t.chargeW) ? power(t.chargeW) : "—"));
-        curveLegendA[2].setText("最高 "
-                + (t.cpuMaxMhz >= 0 ? String.format(Locale.US, "%.0f MHz", t.cpuMaxMhz) : "—"));
+        curveLegendA[2].setText("2核 "
+                + (t.cpuTwoMaxMhz > 0 ? String.format(Locale.US, "%.0f MHz", t.cpuTwoMaxMhz) : "—"));
+        curveLegendB[2].setText("6核 "
+                + (t.cpuSixMaxMhz > 0 ? String.format(Locale.US, "%.0f MHz", t.cpuSixMaxMhz) : "—"));
         curveLegendA[3].setText("GPU " + percent(t.gpuLoad));
         curveLegendB[3].setText("CPU " + percent(t.cpuLoad));
         curveLegendA[4].setText("可用 "
@@ -2613,7 +2860,10 @@ public class GpuLabActivity extends Activity {
 
     private void addRecord(Record record) {
         records.add(0, record);
-        while (records.size() > 20) records.remove(records.size() - 1);
+        while (records.size() > 20) {
+            Record dropped = records.remove(records.size() - 1);
+            BenchmarkArchive.delete(this, dropped.archiveId);
+        }
         saveHistory();
         renderHistory();
     }
@@ -2621,9 +2871,9 @@ public class GpuLabActivity extends Activity {
     private void renderHistory() {
         if (historyList == null) return;
         historyList.removeAllViews();
-        boolean hasStress = false;
-        for (Record candidate : records) if ("stress".equals(candidate.type)) hasStress = true;
-        if (!hasStress) {
+        ArrayList<Record> stress = new ArrayList<>();
+        for (Record candidate : records) if ("stress".equals(candidate.type)) stress.add(candidate);
+        if (stress.isEmpty()) {
             TextView empty = text("还没有烤机档案。完成一次 CPU、GPU 专项或双烤，结果会留在这里。", 12, MUTED, false);
             empty.setLineSpacing(dp(2), 1.15f);
             addM(historyList, empty, -1, -2, 0, 0, 3, 0, 2);
@@ -2631,50 +2881,88 @@ public class GpuLabActivity extends Activity {
             return;
         }
         clearHistory.setVisibility(View.VISIBLE);
-        int shown = 0;
-        for (int i = 0; i < records.size() && shown < 4; i++) {
-            Record r = records.get(i);
-            if (!"stress".equals(r.type)) continue;
-            if (shown > 0) {
-                View divider = new View(this);
-                divider.setBackgroundColor(LINE);
-                addM(historyList, divider, -1, dp(1), 0, 0, 8, 0, 8);
-            }
-            shown++;
-            LinearLayout block = colBox();
-            block.setGravity(Gravity.CENTER_VERTICAL);
+        clearHistory.setText("共 " + stress.size() + " 条 · " + (historyExpanded ? "收起 ▴" : "展开 ▾"));
+        if (!historyExpanded) return;
+        for (int i = 0; i < stress.size(); i++) {
+            Record r = stress.get(i);
+            LinearLayout item = rowBox();
+            item.setBackground(rounded(0xfff4f6ef, 12));
+            item.setPadding(dp(12), dp(5), dp(9), dp(5));
+            addM(historyList, item, -1, -2, 0, 0, i == 0 ? 4 : 2, 0, 2);
             String when = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
                     .format(new Date(r.time));
             String kind = r.cpuBurn && r.gpuBurn ? "双烤" : r.cpuBurn ? "CPU 烤机" : "GPU 烤机";
-            TextView title = text(kind + " " + r.durationS + " 秒  ·  " + when
-                    + (r.unlimited ? "  ·  永续" : "")
-                    + (r.cancelled ? (r.unlimited ? " · 已手动停止" : "  ·  已中止") : ""),
-                    13, INK, true);
-            add(block, title, -1, -2, 0);
-            if (r.gpuBurn && r.average >= 0) {
-                String mode = r.mode == null || r.mode.isEmpty()
-                        ? GpuEngine.DEFAULT_MODE.label() : r.mode;
-                addM(block, text("GPU  " + mode + "  ·  平均 " + fmt0(r.average) + " GFLOPS",
-                        12, SOFT, false), -1, -2, 0, 0, 5, 0, 0);
-                addM(block, text("峰值 " + fmt0(r.peak) + " GFLOPS  ·  尾段保持 "
-                        + fmt1(r.retention) + "%  ·  最高 GPU " + temp(r.maxGpuTemp),
-                        11.5f, MUTED, false), -1, -2, 0, 0, 3, 0, 0);
-            }
+            TextView title = text(when + " · " + kind + " " + r.durationS + "秒"
+                    + (r.cancelled ? " · 已停止" : ""), 13, INK, true);
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            add(item, title, 0, -2, 1);
+            StringBuilder brief = new StringBuilder();
+            if (r.gpuBurn && r.average >= 0) brief.append("GPU均 ").append(fmt0(r.average));
             if (r.cpuBurn && r.cpuAverage >= 0) {
-                String cpuMode = r.cpuMode == null || r.cpuMode.isEmpty()
-                        ? CpuBurner.OPS[0] : r.cpuMode;
-                addM(block, text("CPU  " + cpuMode + "  ·  平均 " + fmt0(r.cpuAverage) + " GFLOPS",
-                        12, SOFT, false), -1, -2, 0, 0, 5, 0, 0);
-                addM(block, text("峰值 " + fmt0(r.cpuPeak) + " GFLOPS  ·  尾段保持 "
-                        + fmt1(r.cpuRetention) + "%  ·  最高 CPU " + temp(r.maxCpuTemp),
-                        11.5f, MUTED, false), -1, -2, 0, 0, 3, 0, 0);
+                if (brief.length() > 0) brief.append(" · ");
+                brief.append("CPU均 ").append(fmt0(r.cpuAverage));
             }
-            String power = powerSummary(r);
-            if (!power.isEmpty()) {
-                addM(block, text(power, 11.5f, MUTED, false), -1, -2, 0, 0, 4, 0, 0);
+            if (brief.length() > 0) {
+                TextView avg = text(brief.toString(), 11.5f, SOFT, false);
+                avg.setSingleLine(true);
+                addM(item, avg, -2, -2, 0, 0, 0, 6, 0);
             }
-            add(historyList, block, -1, -2, 0);
+            TextView del = text("×", 19, 0xff9a3f2e, true);
+            del.setGravity(Gravity.CENTER);
+            del.setBackground(rounded(0xffffe9e0, 12));
+            del.setPadding(dp(9), dp(3), dp(9), dp(3));
+            del.setContentDescription("删除这条测试档案");
+            del.setOnClickListener(v -> {
+                int keep = mainScroll == null ? 0 : mainScroll.getScrollY();
+                v.postDelayed(() -> confirmDeleteRecord(r, keep), 120);
+            });
+            addM(item, del, -2, -2, 0, 0, 0, 2, 0);
+            item.setOnClickListener(v -> openArchive(r));
         }
+        TextView clearAll = text("清空全部测试档案", 12, CORAL, true);
+        clearAll.setGravity(Gravity.CENTER);
+        clearAll.setPadding(dp(8), dp(6), dp(8), dp(6));
+        clearAll.setOnClickListener(v -> confirmClearHistory());
+        addM(historyList, clearAll, -2, -2, 0, 0, 5, 0, 0);
+    }
+
+    private void openArchive(Record r) {
+        try {
+            Intent i = new Intent(this, BenchmarkArchiveActivity.class);
+            i.putExtra("record", r.toJson().toString());
+            i.putExtra("archiveId", r.archiveId == null ? "" : r.archiveId);
+            startActivity(i);
+        } catch (Throwable t) {
+            Toast.makeText(this, "无法打开测试档案", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void confirmDeleteRecord(Record r, int returnScroll) {
+        new AlertDialog.Builder(this).setTitle("删除这份测试档案？")
+                .setMessage("删除后这份逐点曲线和汇总都会消失，不影响其他档案。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("删除", (d, w) -> {
+                    int index = records.indexOf(r);
+                    if (index >= 0) {
+                        records.remove(index);
+                        BenchmarkArchive.delete(this, r.archiveId);
+                        saveHistory();
+                        renderHistory();
+                        restoreHistoryScroll(returnScroll);
+                    }
+                }).show();
+    }
+
+    private void restoreHistoryScroll(final int y) {
+        if (mainScroll == null) return;
+        mainScroll.getViewTreeObserver().addOnGlobalLayoutListener(
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override public void onGlobalLayout() {
+                        mainScroll.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                        mainScroll.post(() -> mainScroll.scrollTo(0, Math.max(0, y)));
+                    }
+                });
     }
 
     private void confirmClearHistory() {
@@ -2684,6 +2972,7 @@ public class GpuLabActivity extends Activity {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("清空", (d, w) -> {
                     records.clear();
+                    BenchmarkArchive.deleteAll(this);
                     quickLatestScore = -1;
                     quickBestScore = -1;
                     currentQuick = null;
@@ -2747,11 +3036,11 @@ public class GpuLabActivity extends Activity {
     private static String powerSummary(Record record) {
         StringBuilder text = new StringBuilder();
         if (record.maxDischarge >= 0) {
-            text.append("放电峰值 ").append(power(record.maxDischarge));
+            text.append("电池净放电峰值 ").append(power(record.maxDischarge));
         }
         if (record.maxCharge >= 0.005) {
             if (text.length() > 0) text.append("  ·  ");
-            text.append("充电峰值 ").append(power(record.maxCharge));
+            text.append("电池净充入峰值 ").append(power(record.maxCharge));
         }
         return text.toString();
     }

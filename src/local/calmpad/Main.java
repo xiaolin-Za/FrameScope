@@ -32,6 +32,7 @@ public class Main extends Activity {
  final Runnable follow=new Runnable(){public void run(){if(!live||isDestroyed())return;lab.updateLabels();if(previousActive!=FloatMeter.active){previousActive=FloatMeter.active;syncFloat();}status.postDelayed(this,750);}};
  Lab lab;boolean requestRecording;
  static final int DARK=0xff09685e,INK=0xff193b38,SOFT=0xff526760,MINT=0xffcce9dd,BG=0xfff0f2ed,WHITE=0xfffdfefb;
+ static final int HOT_CPU_BG=0xffffe3bf,HOT_CPU_INK=0xff88440f,HOT_MEM_BG=0xffe1e5ff,HOT_MEM_INK=0xff3e4b96,HOT_NET_BG=0xffcceff0,HOT_NET_INK=0xff0a6570;
  static class Item {
    String name,p; int uid,rss; boolean guard,blocked,locked,kept;
    String key(){return "old/"+uid+"/"+p;}
@@ -101,7 +102,7 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
- args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(61);
+ args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(62);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -289,7 +290,7 @@ public class Main extends Activity {
    Drawable small=new BitmapDrawable(getResources(),b);icons.put(p,small);return small;
   }catch(Exception e){return null;}
  }
- protected void onResume(){super.onResume();live=true;queueWarm();autoCheckUpdates();status.removeCallbacks(follow);status.post(follow);syncFloat();if(lab!=null)lab.resumeBatteryLive();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);if(awaitingInstallPermission)returnFromUpdatePermission();}
+ protected void onResume(){super.onResume();live=true;queueWarm();autoCheckUpdates();status.removeCallbacks(follow);status.post(follow);syncFloat();ChargeLogService.ensure(this);if(lab!=null)lab.resumeBatteryLive();if(waitingOverlay){waitingOverlay=false;if(Settings.canDrawOverlays(this))startFloat();}if(page==0)board.update();if(page==2)loadProc();memory();if(all.isEmpty())status.postDelayed(()->{if(!isDestroyed()&&all.isEmpty()&&!busy)refresh();},1200);if(awaitingInstallPermission)returnFromUpdatePermission();}
  class Rows extends BaseAdapter {
   int stamp=-1;ArrayList<Item> shown=new ArrayList<>();
   public int getCount(){return shown.size();}
@@ -632,19 +633,21 @@ public class Main extends Activity {
  String fmt(String f,double x){return String.format(Locale.US,f,x);}
  protected void onPause(){live=false;pager.stop();pages.removeCallbacks(warm);procHandler.removeCallbacks(procTick);if(lab!=null)lab.pauseBatteryLive();super.onPause();}
 
- static class Proc{int pid,parent,uid,kb;String name,state;double cpuTime=-1,cpu=-1;}
+ static class Proc{int pid,parent,uid,kb;String name,state;double cpuTime=-1,cpu=-1,net=-1;}
  ArrayList<Proc> procs=new ArrayList<>(),visible=new ArrayList<>();
  Map<Integer,Item> owners=new HashMap<>();
  Map<Integer,Proc> byPid=new HashMap<>();
  EditText find;
  int procTab=1,procSortKey=0;
  boolean procSortAsc,procWide,procLoading;
- BaseAdapter tasks;
+ ProcessRows tasks;
  final TextView[] procTabs=new TextView[4];
  ListView procList;
- TextView procHeadName,procHeadCpu,procHeadMem,procHeadPid;
+ TextView procHeadName,procHeadCpu,procHeadMem,procHeadNet;
  long procCpuAt;
  final Map<Integer,Double> procCpuLast=new HashMap<>();
+ long procNetAt;
+ final Map<Integer,Long> procNetLast=new HashMap<>();
  final Handler procHandler=new Handler(Looper.getMainLooper());
  final Runnable procTick=new Runnable(){public void run(){if(page==2&&!procLoading)loadProc();}};
  void tasksPage(){
@@ -664,14 +667,21 @@ public class Main extends Activity {
   String[] names={"全部","应用","系统","保护"};
   for(int j=0;j<4;j++){int k=j;procTabs[j]=button(names[j],BG,INK,v->selectProcFilter(k,true,0));add(bar,procTabs[j],0,39,1,2);}
   add(taskPage,bar,-1,-2,0,0);
+  LinearLayout legend=box(false);
+  TextView lc=txt("CPU 高占用",11,HOT_CPU_INK,true);lc.setGravity(Gravity.CENTER);lc.setBackground(shape(HOT_CPU_BG,8));lc.setPadding(d(6),d(2),d(6),d(2));add(legend,lc,-2,-2,0,2);
+  TextView lm=txt("内存 高占用",11,HOT_MEM_INK,true);lm.setGravity(Gravity.CENTER);lm.setBackground(shape(HOT_MEM_BG,8));lm.setPadding(d(6),d(2),d(6),d(2));add(legend,lm,-2,-2,0,2);
+  TextView ln=txt("网络 高占用",11,HOT_NET_INK,true);ln.setGravity(Gravity.CENTER);ln.setBackground(shape(HOT_NET_BG,8));ln.setPadding(d(6),d(2),d(6),d(2));add(legend,ln,-2,-2,0,2);
+  TextView note=txt("当前列表各类前 3 · 网络按 UID",10,SOFT,false);note.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);add(legend,note,0,-2,1,2);
+  add(taskPage,legend,-1,-2,0,6);
   procWide=getResources().getConfiguration().screenWidthDp>=760;
   procSortKey=pref.getInt("proc_sort_key",0);procSortAsc=pref.getBoolean("proc_sort_asc",false);
+  if(procSortKey<0||procSortKey>4||procSortKey==3){procSortKey=0;procSortAsc=false;}
   LinearLayout columns=box(false);columns.setBackground(shape(0xffe2ebe6,10));columns.setPadding(d(8),d(2),d(6),d(2));
   add(columns,new View(this),30,1,0,2);
   procHeadName=txt("进程",11,DARK,true);procHeadName.setGravity(Gravity.CENTER_VERTICAL);procHeadName.setOnClickListener(v->sortProc(2));add(columns,procHeadName,0,32,1,3);
-  procHeadCpu=txt("CPU",11,DARK,true);procHeadCpu.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);procHeadCpu.setOnClickListener(v->sortProc(1));add(columns,procHeadCpu,58,32,0,0);
-  procHeadMem=txt("内存",11,DARK,true);procHeadMem.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);procHeadMem.setOnClickListener(v->sortProc(0));add(columns,procHeadMem,86,32,0,0);
-  procHeadPid=txt("PID",11,DARK,true);procHeadPid.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);procHeadPid.setOnClickListener(v->sortProc(3));add(columns,procHeadPid,58,32,0,0);
+  procHeadCpu=txt("CPU",11,HOT_CPU_INK,true);procHeadCpu.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);procHeadCpu.setOnClickListener(v->sortProc(1));add(columns,procHeadCpu,58,32,0,0);
+  procHeadMem=txt("内存",11,HOT_MEM_INK,true);procHeadMem.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);procHeadMem.setOnClickListener(v->sortProc(0));add(columns,procHeadMem,86,32,0,0);
+  procHeadNet=txt("网络",11,HOT_NET_INK,true);procHeadNet.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);procHeadNet.setOnClickListener(v->sortProc(4));add(columns,procHeadNet,76,32,0,0);
   if(procWide){
    TextView uh=txt("UID",11,SOFT,true);uh.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);add(columns,uh,58,32,0,0);
    TextView sh=txt("状态",11,SOFT,true);sh.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);add(columns,sh,52,32,0,0);
@@ -681,7 +691,7 @@ public class Main extends Activity {
   add(taskPage,stack(false),-1,0,1,1);
  }
  class ProcessRows extends BaseAdapter {
-   int stamp=-1;ArrayList<Proc> visible=new ArrayList<>();
+   int stamp=-1;ArrayList<Proc> visible=new ArrayList<>();int[] masks=new int[0];
    public int getCount(){return visible.size();}
    public Object getItem(int n){return visible.get(n);}
    public long getItemId(int n){return visible.get(n).pid;}
@@ -691,10 +701,17 @@ public class Main extends Activity {
      if(i!=null){ImageView iconView=new ImageView(Main.this);iconView.setImageDrawable(icon(i.p));add(row,iconView,30,30,0,2);}
      else{TextView badge=txt("系",12,SOFT,true);badge.setGravity(Gravity.CENTER);badge.setBackground(shape(0xffe4ece8,8));add(row,badge,30,30,0,2);}
      TextView title=txt("",15,INK,true);title.setText(procTableName(p,i));title.setSingleLine();title.setEllipsize(TextUtils.TruncateAt.END);add(row,title,0,36,1,3);
-     TextView cpu=txt(p.cpu<0?"—":fmt("%.1f%%",p.cpu),12,p.cpu<0?SOFT:p.cpu>=30?0xffb2552d:INK,p.cpu>=30);cpu.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);add(row,cpu,58,36,0,0);
-     String memory=p.kb>=1048576?fmt("%.2f GiB",p.kb/1048576.):fmt("%.1f MiB",p.kb/1024.);
-     TextView mem=txt(memory,12,INK,false);mem.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);add(row,mem,86,36,0,0);
-     TextView pid=txt(String.valueOf(p.pid),12,INK,false);pid.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);add(row,pid,58,36,0,0);
+    int mask=n<masks.length?masks[n]:0;
+    boolean hotCpu=(mask&ProcHighlight.CPU)!=0;
+    TextView cpu=txt(p.cpu<0?"—":fmt("%.1f%%",p.cpu),12,hotCpu?HOT_CPU_INK:p.cpu<0?SOFT:INK,hotCpu);cpu.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+    if(hotCpu){cpu.setBackground(shape(HOT_CPU_BG,9));cpu.setPadding(d(5),0,d(5),0);}add(row,cpu,58,36,0,0);
+    String memory=p.kb>=1048576?fmt("%.2f GiB",p.kb/1048576.):fmt("%.1f MiB",p.kb/1024.);
+    boolean hotMem=(mask&ProcHighlight.MEMORY)!=0;
+    TextView mem=txt(memory,12,hotMem?HOT_MEM_INK:INK,hotMem);mem.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+    if(hotMem){mem.setBackground(shape(HOT_MEM_BG,9));mem.setPadding(d(5),0,d(5),0);}add(row,mem,86,36,0,0);
+    boolean hotNet=(mask&ProcHighlight.NETWORK)!=0;
+    TextView net=txt(ProcHighlight.formatRate(p.net),11,hotNet?HOT_NET_INK:p.net<0?SOFT:INK,hotNet);net.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+    if(hotNet){net.setBackground(shape(HOT_NET_BG,9));net.setPadding(d(4),0,d(4),0);}add(row,net,76,36,0,0);
      if(procWide){
       TextView uid=txt(String.valueOf(p.uid),12,SOFT,false);uid.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);add(row,uid,58,36,0,0);
       TextView state=txt(procStateName(p.state),12,SOFT,false);state.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);add(row,state,52,36,0,0);
@@ -718,14 +735,14 @@ public class Main extends Activity {
  }
  void updateProcHeadings(){
   if(procHeadName==null)return;
-  procHeadName.setText("进程"+(procSortKey==2?(procSortAsc?" ↑":" ↓"):""));
-  procHeadCpu.setText("CPU"+(procSortKey==1?(procSortAsc?" ↑":" ↓"):""));
-  procHeadMem.setText("内存"+(procSortKey==0?(procSortAsc?" ↑":" ↓"):""));
-  procHeadPid.setText("PID"+(procSortKey==3?(procSortAsc?" ↑":" ↓"):""));
+ procHeadName.setText("进程"+(procSortKey==2?(procSortAsc?" ↑":" ↓"):""));
+ procHeadCpu.setText("CPU"+(procSortKey==1?(procSortAsc?" ↑":" ↓"):""));
+ procHeadMem.setText("内存"+(procSortKey==0?(procSortAsc?" ↑":" ↓"):""));
+ procHeadNet.setText("网络"+(procSortKey==4?(procSortAsc?" ↑":" ↓"):""));
  }
  void sortProc(int key){
   if(procSortKey==key)procSortAsc=!procSortAsc;
-  else{procSortKey=key;procSortAsc=key==2||key==3;}
+ else{procSortKey=key;procSortAsc=key==2;}
   pref.edit().putInt("proc_sort_key",procSortKey).putBoolean("proc_sort_asc",procSortAsc).apply();
   updateProcHeadings();filterProc();
  }
@@ -757,13 +774,29 @@ public class Main extends Activity {
    ArrayList<Proc> out=new ArrayList<>();String error="";
    try{for(String row:remote.call(9,"",0).split("\n")){
     String[] c=row.trim().split("\\s+",7);if(c.length!=7||!c[0].matches("\\d+"))continue;
-    Proc p=new Proc();p.uid=Integer.parseInt(c[0]);p.pid=Integer.parseInt(c[1]);p.parent=Integer.parseInt(c[2]);p.kb=Integer.parseInt(c[3]);p.state=c[4];p.cpuTime=parseCpuSeconds(c[5]);p.name=c[6];out.add(p);
-    }}catch(Exception e){error=e.toString();}
+   Proc p=new Proc();p.uid=Integer.parseInt(c[0]);p.pid=Integer.parseInt(c[1]);p.parent=Integer.parseInt(c[2]);p.kb=Integer.parseInt(c[3]);p.state=c[4];p.cpuTime=parseCpuSeconds(c[5]);p.name=c[6];out.add(p);
+   }}catch(Exception e){error=e.toString();}
+   Map<Integer,Long> netNow=new HashMap<>();boolean netOk=false;
+   try{
+    String reply=remote.call(28,"",0);netOk=true;
+    for(String row:reply.split("\n")){
+     String[] c=row.trim().split("\\s+");if(c.length!=2)continue;
+     try{long uid=Long.parseLong(c[0]);if(uid<0||uid>Integer.MAX_VALUE)continue;netNow.put((int)uid,Long.parseLong(c[1]));}catch(NumberFormatException ignored){}
+    }
+   }catch(Exception ignored){}
    long at=android.os.SystemClock.elapsedRealtime();double dt=(at-procCpuAt)/1000.0;
    if(procCpuAt>0&&dt>0.2&&dt<20){
     for(Proc p:out){Double old=procCpuLast.get(p.pid);if(old!=null&&p.cpuTime>=0&&old>=0){double pct=(p.cpuTime-old)/dt*100;if(pct>=0&&pct<3200)p.cpu=pct;}}
    }
    procCpuAt=at;procCpuLast.clear();for(Proc p:out)if(p.cpuTime>=0)procCpuLast.put(p.pid,p.cpuTime);
+   if(procNetAt>0&&dt>0.2&&dt<20&&netOk){
+    for(Proc p:out){
+     Long old=procNetLast.get(p.uid),fresh=netNow.get(p.uid);
+     if(old!=null&&fresh!=null&&fresh>=old){double rate=(fresh-old)/dt;if(rate>=0&&Double.isFinite(rate))p.net=rate;}
+     else if(old==null&&fresh==null)p.net=0;
+    }
+   }
+   if(netOk){procNetAt=at;procNetLast.clear();procNetLast.putAll(netNow);}
    Collections.sort(out,(a,b)->Integer.compare(b.kb,a.kb));
    String err=error;
    runOnUiThread(()->{Runnable apply=()->{procLoading=false;if(isDestroyed())return;if(out.isEmpty()&&!err.isEmpty()){taskCount.setText("读取失败，点刷新重试");report("读取失败",err);return;}procs=out;byPid.clear();for(Proc p:out)byPid.put(p.pid,p);filterProc();procHandler.removeCallbacks(procTick);if(live&&page==2)procHandler.postDelayed(procTick,2000);};if(pager.moving())pendingProc=apply;else apply.run();});
@@ -771,9 +804,9 @@ public class Main extends Activity {
  }
  void filterProc(){
   owners.clear();for(Item i:all)owners.put(i.uid,i);
-  procGeneration++;fillProc(visible,procTab);procLabels();tasks.notifyDataSetChanged();queueWarm();
+  procGeneration++;tasks.masks=fillProc(visible,procTab);procLabels();tasks.notifyDataSetChanged();queueWarm();
  }
- void fillProc(ArrayList<Proc> visible,int procTab){
+ int[] fillProc(ArrayList<Proc> visible,int procTab){
   String query=find.getText().toString().trim().toLowerCase(Locale.ROOT);visible.clear();
   for(Proc p:procs){Item i=owners.get(p.uid);
    boolean inScope=procTab==0||procTab==1&&i!=null||procTab==2&&i==null||procTab==3&&i!=null&&i.guard;
@@ -786,13 +819,16 @@ public class Main extends Activity {
    switch(sortKey){
     case 1:c=Double.compare(a.cpu,b.cpu);break;
     case 2:c=procName(a).compareToIgnoreCase(procName(b));break;
-    case 3:c=Integer.compare(a.pid,b.pid);break;
+    case 4:c=Double.compare(a.net,b.net);break;
     default:c=Long.compare(a.kb,b.kb);
    }
    if(c==0)c=a.name.compareToIgnoreCase(b.name);
    if(c==0)c=Integer.compare(a.pid,b.pid);
    return direction*c;
   });
+  double[] cpu=new double[visible.size()],mem=new double[visible.size()],net=new double[visible.size()];int[] uid=new int[visible.size()];
+  for(int i=0;i<visible.size();i++){Proc p=visible.get(i);cpu[i]=p.cpu;mem[i]=p.kb;net[i]=p.net;uid[i]=p.uid;}
+  return ProcHighlight.masks(cpu,mem,net,uid);
  }
  void procLabels(){
   int appCount=0,systemCount=0,guardCount=0;
@@ -810,7 +846,7 @@ public class Main extends Activity {
  void tree(Proc p){
   Item i=owners.get(p.uid);StringBuilder b=new StringBuilder();
   if(!p.name.equals(procName(p)))b.append("所属应用  "+procName(p)+"\n");
-  b.append("进程名  "+p.name+"\nPID "+p.pid+"   ·   UID "+p.uid+"   ·   状态 "+procStateName(p.state)+" ("+p.state+")\nCPU "+(p.cpu<0?"首次采样":fmt("%.1f%%",p.cpu))+"   ·   内存 "+fmt("%.1f MiB",p.kb/1024.)+"\n\n");
+  b.append("进程名  "+p.name+"\nPID "+p.pid+"   ·   UID "+p.uid+"   ·   状态 "+procStateName(p.state)+" ("+p.state+")\nCPU "+(p.cpu<0?"首次采样":fmt("%.1f%%",p.cpu))+"   ·   内存 "+fmt("%.1f MiB",p.kb/1024.)+"\n网络 "+ProcHighlight.formatRate(p.net)+"（按 UID 汇总）\n\n");
   Proc parent=byPid.get(p.parent);b.append("父子关系\n父进程  "+(parent==null?"—":parent.name+"  ["+parent.pid+"]")+"\n");branch(p,"  ",b,0);
   AlertDialog.Builder d=new AlertDialog.Builder(this).setTitle(procName(p)).setNegativeButton("关闭",null);
   if(i!=null){
@@ -1145,7 +1181,7 @@ void chooseChartMotion(){
   }else{
    ProcessRows rows=(ProcessRows)v.getAdapter();
    if(rows.stamp!=procGeneration){
-    fillProc(rows.visible,next);rows.stamp=procGeneration;rows.notifyDataSetChanged();
+    rows.masks=fillProc(rows.visible,next);rows.stamp=procGeneration;rows.notifyDataSetChanged();
    }
   }
   if(v.getFirstVisiblePosition()!=0||v.getChildCount()>0&&v.getChildAt(0).getTop()!=v.getPaddingTop())v.setSelection(0);

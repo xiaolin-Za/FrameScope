@@ -512,6 +512,7 @@ public final class GpuEngine implements AutoCloseable {
     public StressResult runStress(Mode mode, long durationMs, Callback callback,
                                   AtomicBoolean cancel) throws Exception {
         ensureOpen();
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_FOREGROUND);
         if (mode == null) mode = DEFAULT_MODE;
         // durationMs <= 0 means run until the caller flips cancel or stops the engine.
         long durationNs = durationMs <= 0L ? Long.MAX_VALUE
