@@ -16,10 +16,16 @@ import android.widget.TextView;
 final class FeatureHub extends ScrollView {
     private static final int ORANGE = 0xffffaa63;
     private final Main a;
+    private final boolean compact;
+    private final int compactColumns;
 
     FeatureHub(Main host) {
         super(host);
         a = host;
+        int w = a.getResources().getConfiguration().screenWidthDp;
+        int h = a.getResources().getConfiguration().screenHeightDp;
+        compact = Math.min(w, h) < 600;
+        compactColumns = w < 480 ? 4 : w < 720 ? 5 : 6;
         setFillViewport(true);
         setVerticalScrollBarEnabled(false);
         setClipToPadding(false);
@@ -87,12 +93,13 @@ final class FeatureHub extends ScrollView {
 
         LinearLayout root = a.box(true);
         root.setGravity(Gravity.TOP);
-        root.setPadding(a.d(20), a.d(6), a.d(20), a.d(24));
+        int side = compact ? 14 : 20;
+        root.setPadding(a.d(side), a.d(compact ? 4 : 6), a.d(side), a.d(24));
         addView(root);
 
         addHero(root, total);
         for (Section section : sections) addSection(root, section);
-        TextView footer = a.txt("点按卡片打开工具，更多选项保留在各自页面内。", 13, 0xff71847d, false);
+        TextView footer = a.txt(compact ? "点按方块打开工具" : "点按卡片打开工具，更多选项保留在各自页面内。", compact ? 11 : 13, 0xff71847d, false);
         footer.setGravity(Gravity.CENTER_HORIZONTAL);
         add(root, footer, -1, -2, 0, 4, 16, 4, 2);
     }
@@ -104,27 +111,27 @@ final class FeatureHub extends ScrollView {
                 new int[]{0xff073d36, 0xff0d6858});
         background.setCornerRadius(a.d(25));
         hero.setBackground(background);
-        hero.setPadding(a.d(24), a.d(20), a.d(24), a.d(20));
+        hero.setPadding(a.d(compact ? 17 : 24), a.d(compact ? 13 : 20), a.d(compact ? 17 : 24), a.d(compact ? 13 : 20));
         hero.setElevation(a.d(2));
 
         LinearLayout row = a.box(false);
         LinearLayout copy = a.box(true);
         copy.setGravity(Gravity.TOP);
-        TextView kicker = a.txt("FRAME SCOPE   ·   TOOLBOX", 10, 0xfff7cb87, true);
+        TextView kicker = a.txt("FRAME SCOPE   ·   TOOLBOX", compact ? 9 : 10, 0xfff7cb87, true);
         kicker.setLetterSpacing(0.12f);
         add(copy, kicker, -1, -2, 0, 0, 0, 0, 0);
-        add(copy, a.txt("全部功能", 30, 0xffffffff, true), -1, -2, 0, 0, 5, 0, 0);
-        add(copy, a.txt("所有工具按用途归档，一处直达。", 13, 0xffbfe6da, false),
+        add(copy, a.txt("全部功能", compact ? 24 : 30, 0xffffffff, true), -1, -2, 0, 0, compact ? 2 : 5, 0, 0);
+        add(copy, a.txt(compact ? "按用途分组 · 点按直达" : "所有工具按用途归档，一处直达。", compact ? 11 : 13, 0xffbfe6da, false),
                 -1, -2, 0, 0, 5, 0, 0);
         add(row, copy, 0, -2, 1, 0, 0, 0, 0);
 
         LinearLayout stat = new LinearLayout(a);
         stat.setOrientation(LinearLayout.VERTICAL);
         stat.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView number = a.txt(String.valueOf(total), 34, 0xffffd18d, true);
+        TextView number = a.txt(String.valueOf(total), compact ? 28 : 34, 0xffffd18d, true);
         number.setGravity(Gravity.CENTER);
         add(stat, number, -2, -2, 0, 0, 0, 0, 0);
-        TextView unit = a.txt("项工具", 11, 0xffbfe6da, true);
+        TextView unit = a.txt("项工具", compact ? 10 : 11, 0xffbfe6da, true);
         unit.setGravity(Gravity.CENTER);
         add(stat, unit, -2, -2, 0, 0, 0, 0, 0);
         add(row, stat, -2, -2, 0, 18, 0, 0, 0);
@@ -138,21 +145,21 @@ final class FeatureHub extends ScrollView {
         View bar = new View(a);
         bar.setBackground(a.shape(section.accent, 3));
         add(heading, bar, 4, 20, 0, 0, 1, 9, 0);
-        add(heading, a.txt(section.title, 20, Main.INK, true), 0, -2, 1, 0, 0, 0, 0);
-        TextView count = a.txt(section.items.length + " 项", 12, 0xff758b81, false);
+        add(heading, a.txt(section.title, compact ? 16 : 20, Main.INK, true), 0, -2, 1, 0, 0, 0, 0);
+        TextView count = a.txt(section.items.length + " 项", compact ? 11 : 12, 0xff758b81, false);
         count.setGravity(Gravity.CENTER);
         add(heading, count, -2, -2, 0, 0, 0, 0, 0);
-        add(root, heading, -1, -2, 0, 2, 20, 2, 10);
+        add(root, heading, -1, -2, 0, 2, compact ? 14 : 20, 2, compact ? 6 : 10);
 
-        int columns = a.getResources().getConfiguration().screenWidthDp < 520 ? 1 : 2;
+        int columns = compact ? compactColumns : a.getResources().getConfiguration().screenWidthDp < 520 ? 1 : 2;
         for (int i = 0; i < section.items.length; i += columns) {
             LinearLayout row = a.box(false);
             row.setGravity(Gravity.TOP);
-            add(root, row, -1, -2, 0, 0, 0, 0, 5);
+            add(root, row, -1, -2, 0, 0, 0, 0, compact ? 6 : 5);
             for (int j = 0; j < columns; j++) {
                 int index = i + j;
                 if (index < section.items.length) {
-                    add(row, tile(section.items[index]), 0, -2, 1, j == 0 ? 0 : 6, 0, 0, 0);
+                    add(row, compact ? compactTile(section.items[index]) : tile(section.items[index]), 0, compact ? 86 : -2, 1, j == 0 ? 0 : 6, 0, 0, 0);
                 } else {
                     add(row, new View(a), 0, 1, 1, 0, 0, 0, 0);
                 }
@@ -189,6 +196,34 @@ final class FeatureHub extends ScrollView {
                 -1, -2, 0, 0, 10, 0, 0);
         add(card, a.txt(item.desc, 13, featured ? 0xffc2e6da : 0xff567068, false),
                 -1, -2, 0, 0, 2, 0, 0);
+        return card;
+    }
+
+    /** Phone Scene-style launcher tile: compact rounded square, icon and short label only. */
+    private LinearLayout compactTile(Item item) {
+        boolean featured = item.featured;
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(a.d(3), a.d(8), a.d(3), a.d(5));
+        card.setBackground(a.shape(featured ? Main.DARK : Main.WHITE, 16));
+        card.setElevation(a.d(1));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setContentDescription(item.title + "：" + item.desc);
+        card.setOnClickListener(v -> item.action.run());
+        TextView badge = a.txt(item.glyph, 18, featured ? Main.DARK : item.color, true);
+        badge.setGravity(Gravity.CENTER);
+        badge.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.setBackground(a.shape(featured ? ORANGE : pastel(item.color), 12));
+        card.addView(badge, new LinearLayout.LayoutParams(a.d(38), a.d(38)));
+        TextView label = a.txt(item.title, 11, featured ? 0xffffffff : Main.INK, true);
+        label.setGravity(Gravity.CENTER);
+        label.setMaxLines(2);
+        label.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = a.d(5);
+        card.addView(label, lp);
         return card;
     }
 
