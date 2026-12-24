@@ -82,7 +82,7 @@ public class Main extends Activity {
   worker.shutdown();status.removeCallbacks(follow);super.onDestroy();
  }
  public void onCreate(Bundle b){
-  super.onCreate(b);ui=this;pref=getSharedPreferences("rules",0);int initialPage=b==null?0:b.getInt("frame_page",0);
+  super.onCreate(b);ui=this;pref=getSharedPreferences("rules",0);int initialPage=pref.getInt("last_page",0);
   if(!pref.getBoolean("hud_three_ring_v2",false)){
    pref.edit().putBoolean("compact",true).putBoolean("fps_window",true).putInt("scale",80).remove("fps_scale").putBoolean("hud_three_ring_v2",true).apply();
   }
@@ -90,7 +90,7 @@ public class Main extends Activity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(53);
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(54);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -838,12 +838,12 @@ public class Main extends Activity {
  }
  void settings(){
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),"打开 Scene","操作记录","使用说明"};
- new AlertDialog.Builder(this).setTitle("帧迹  4.3.2").setItems(menu,(dialog,n)->{
+ new AlertDialog.Builder(this).setTitle("帧迹  4.3.3").setItems(menu,(dialog,n)->{
    switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:launchScene();break;case 4:report("操作记录",pref.getString("log","暂无记录"));break;case 5:help();break;}
   }).show();
  }
- void go(int n){
-  int old=page;page=n;
+void go(int n){
+  int old=page;page=n;pref.edit().putInt("last_page",n).apply();
   for(int j=0;j<pages.getChildCount();j++)pages.getChildAt(j).setVisibility((j<4?j:j+1)==n?View.VISIBLE:View.GONE);
   updateTabs(old!=n);
   if(n==5)lab.home();else if(n==0)board.update();else if(n==1)memory();else if(n==2)loadProc();else if(n==3)sceneList();else if(n==6&&hub!=null)hub.scrollTo(0,0);else if(n==7)renderKeepPage();
