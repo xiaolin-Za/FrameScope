@@ -14,7 +14,7 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 import static android.opengl.GLES30.*;
 
-public final class TideActivity extends Activity implements GLSurfaceView.Renderer{
+public final class TideActivity extends RefreshActivity implements GLSurfaceView.Renderer{
  static final int N=120,COUNT=N*3,PRE=18;
  static final String PREF="tideRTv4",SCENE_VERSION="v5";
  static final String[] names={"迎潮海峡","高塔巡航","穿越环站"};

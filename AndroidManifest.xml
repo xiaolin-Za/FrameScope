@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.calmpad" android:versionCode="62" android:versionName="4.7.3">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.calmpad" android:versionCode="63" android:versionName="4.7.4">
 <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
 <uses-permission android:name="android.permission.INTERNET"/>
@@ -27,6 +27,7 @@
 </activity>
  <activity android:name=".GpuLabActivity" android:exported="true"/>
  <activity android:name=".BenchmarkArchiveActivity" android:exported="false"/>
-<activity android:name=".RemoteConsoleActivity" android:exported="true"/>
+ <activity android:name=".MotionTestActivity" android:exported="false"/>
+ <activity android:name=".RemoteConsoleActivity" android:exported="true"/>
 <activity android:name=".RemoteHostActivity" android:exported="true"/>
 <activity android:name=".TideActivity" android:exported="false" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"/></application></manifest>

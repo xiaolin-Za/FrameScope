@@ -19,10 +19,14 @@ import java.util.List;
 import java.util.Locale;
 
 /** Saved stress-run archive with full point-by-point curves and a scrubbable cursor. */
-public final class BenchmarkArchiveActivity extends Activity {
+public final class BenchmarkArchiveActivity extends RefreshActivity {
     private static final int BG = 0xfff3f0e7, INK = 0xff173f37, SOFT = 0xff526c63;
     private static final int MUTED = 0xff7c9187, WHITE = 0xfffefdf8, MINT = 0xffd1eee1;
     private static final int ORANGE = 0xffef7547, TEAL = 0xff008b78, GOLD = 0xffb98514, BLUE = 0xff3975ac;
+    private static final int[] CORE_INK = {
+            0xff1e88b3, 0xff148f78, 0xff658500, 0xffb0800c,
+            0xffc85b24, 0xffbf3d6b, 0xff7654b5, 0xff3f67b5
+    };
     private float density;
 
     private int dp(float v) { return Math.round(v * density); }
@@ -172,11 +176,17 @@ public final class BenchmarkArchiveActivity extends Activity {
                     new int[]{4}, new String[]{"电池净功率"}, new int[]{ORANGE});
             addHardwareChart(page, data.hardware, "负载  /  %", "%",
                     new int[]{9, 10}, new String[]{"GPU", "CPU"}, new int[]{ORANGE, TEAL});
-            if (hasClusterFrequencies(data.hardware)) {
-                addHardwareChart(page, data.hardware, "CPU 频率（2 核簇 / 6 核簇） / MHz", "MHz",
-                        new int[]{12, 13}, new String[]{"2核", "6核"}, new int[]{BLUE, GOLD});
+            if (hasPerCoreFrequencies(data.hardware)) {
+                int[] coreFields = new int[8];
+                String[] coreNames = new String[8];
+                for (int core = 0; core < 8; core++) {
+                    coreFields[core] = 13 + core;
+                    coreNames[core] = "核心" + core;
+                }
+                addHardwareChart(page, data.hardware, "CPU 各核频率（核心 0–7） / MHz", "MHz",
+                        coreFields, coreNames, CORE_INK);
             } else {
-                // Version-1 point files only have the old all-core maximum.
+                // Version 1/2 point files only have the old all-core maximum.
                 addHardwareChart(page, data.hardware, "CPU 最高频率（旧档案） / MHz", "MHz",
                         new int[]{8}, new String[]{"最高"}, new int[]{BLUE});
             }
@@ -202,6 +212,7 @@ public final class BenchmarkArchiveActivity extends Activity {
         return out;
     }
     private float hardwareValue(BenchmarkArchive.HardwarePoint p, int field) {
+        if (field >= 13 && field <= 20) return p.cpuCoreMhz[field - 13];
         switch (field) {
             case 1: return p.gpuTemp;
             case 2: return p.cpuTemp;
@@ -214,15 +225,13 @@ public final class BenchmarkArchiveActivity extends Activity {
             case 9: return p.gpuLoad;
             case 10: return p.cpuLoad;
             case 11: return p.memAvailableGiB;
-            case 12: return p.cpuTwoMaxMhz;
-            case 13: return p.cpuSixMaxMhz;
             default: return Float.NaN;
         }
     }
 
-    private boolean hasClusterFrequencies(List<BenchmarkArchive.HardwarePoint> points) {
+    private boolean hasPerCoreFrequencies(List<BenchmarkArchive.HardwarePoint> points) {
         for (BenchmarkArchive.HardwarePoint p : points) {
-            if (Float.isFinite(p.cpuTwoMaxMhz) || Float.isFinite(p.cpuSixMaxMhz)) return true;
+            for (float mhz : p.cpuCoreMhz) if (Float.isFinite(mhz)) return true;
         }
         return false;
     }

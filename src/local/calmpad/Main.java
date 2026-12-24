@@ -17,7 +17,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import rikka.shizuku.Shizuku;
 
-public class Main extends Activity {
+public class Main extends RefreshActivity {
  static volatile Main ui;
 
  boolean previousActive;
@@ -42,8 +42,11 @@ public class Main extends Activity {
  Set<String> chosen=new HashSet<>();
  SharedPreferences pref;
  ExecutorService worker=Executors.newSingleThreadExecutor();
- volatile IBridge api;
- boolean busy,binding,retried;
+  // Owned by this process, not by one Activity instance: rotation recreates
+  // Main/GpuLabActivity but must not tear down the Shizuku user service.
+  static volatile IBridge api;
+  static boolean binding;
+  boolean busy,retried;
  int tab;
  TextView status,mem,count,detail,selected;
   TextView[] tabs=new TextView[5];
@@ -69,28 +72,32 @@ public class Main extends Activity {
  void report(String title,String msg){if(!isDestroyed()&&!isFinishing())new AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton("知道了",null).show();}
  Shizuku.OnBinderReceivedListener arrived=()->runOnUiThread(()->connect(false));
  Shizuku.OnRequestPermissionResultListener permit=(code,grant)->runOnUiThread(()->connect(false));
- Shizuku.OnBinderDeadListener died=()->runOnUiThread(()->{api=null;binding=false;status.setText("连接已断开 · 重连");});
- ServiceConnection conn=new ServiceConnection(){
-  public void onServiceConnected(ComponentName n,IBinder b){api=IBridge.Stub.asInterface(b);binding=false;status.setText("●  ADB 已连接");if(page==0)board.update();refresh();}
-  public void onServiceDisconnected(ComponentName n){api=null;binding=false;status.setText("点击重新连接");}
+  Shizuku.OnBinderDeadListener died=()->runOnUiThread(()->{api=null;binding=false;GpuLabActivity.bridge=null;Main current=ui;if(current!=null&&!current.isDestroyed())current.status.setText("连接已断开 · 重连");});
+  ServiceConnection conn=new ServiceConnection(){
+   public void onServiceConnected(ComponentName n,IBinder b){api=IBridge.Stub.asInterface(b);GpuLabActivity.bridge=api;binding=false;Main current=ui;if(current!=null&&!current.isDestroyed()){current.status.setText("●  ADB 已连接");if(current.page==0)current.board.update();current.refresh();}}
+   public void onServiceDisconnected(ComponentName n){api=null;binding=false;GpuLabActivity.bridge=null;Main current=ui;if(current!=null&&!current.isDestroyed())current.status.setText("点击重新连接");}
  };
  Shizuku.UserServiceArgs args;
  void connect(boolean ask){
   try{
-   if(api!=null){refresh();return;}
+   if(api!=null){status.setText("●  ADB 已连接");GpuLabActivity.bridge=api;refresh();return;}
    if(!Shizuku.pingBinder()){status.setText("启动 Shizuku");if(ask){Intent i=getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");if(i!=null)startActivity(i);else toast("请先安装 Shizuku");}return;}
    if(Shizuku.checkSelfPermission()!=0){status.setText("授权 Shizuku");if(ask)Shizuku.requestPermission(8);return;}
    if(Shizuku.getUid()!=2000){status.setText("请使用 ADB 模式");return;}
    if(binding)return;
    binding=true;status.setText("正在连接…");Shizuku.bindUserService(args,conn);
-   status.postDelayed(()->{if(api==null&&binding){binding=false;status.setText("连接超时 · 重试");}},9500);
+   status.postDelayed(()->{if(api==null&&binding){binding=false;Main current=ui;if(current!=null&&!current.isDestroyed())current.status.setText("连接超时 · 重试");}},9500);
   }catch(Exception e){binding=false;status.setText("重试连接");if(ask)report("连接失败",e.toString());}
  }
  protected void onDestroy(){
   cancelUpdateDownload(false);
   if(ui==this)ui=null;
   Shizuku.removeBinderReceivedListener(arrived);Shizuku.removeRequestPermissionResultListener(permit);Shizuku.removeBinderDeadListener(died);
-  if(!busy&&api!=null&&!FloatMeter.active)try{Shizuku.unbindUserService(args,conn,true);}catch(Exception ignored){}
+   if(!isChangingConfigurations()&&!busy&&api!=null&&!FloatMeter.active){
+    try{Shizuku.unbindUserService(args,conn,true);}catch(Exception ignored){}
+    if(GpuLabActivity.bridge==api)GpuLabActivity.bridge=null;
+    api=null;binding=false;
+   }
   worker.shutdown();status.removeCallbacks(follow);super.onDestroy();
  }
  public void onCreate(Bundle b){
@@ -1069,11 +1076,24 @@ public class Main extends Activity {
   String current=UpdateChecker.installedVersion(this);
   String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),
    "趋势图刷新    "+(ChartMotion.mode(this)==ChartMotion.SMOOTH?"平滑动画 · 缓冲≥0.5秒":"即时刷新"),
+   "最高刷新率请求    "+(DisplayRefresh.isEnabled(this)?"已开启 · 仅帧迹前台生效":"已关闭 · 系统控制"),
    "自动检查更新    "+(pref.getBoolean("auto_update_check",true)?"已开启 · 每 24 小时":"已关闭"),
    "检查更新    当前 "+current,"打开 Scene","操作记录","使用说明"};
- new AlertDialog.Builder(this).setTitle("帧迹  "+current).setItems(menu,(dialog,n)->{
-   switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:chooseChartMotion();break;case 4:toggleAutoUpdate();break;case 5:checkUpdates(true);break;case 6:launchScene();break;case 7:report("操作记录",pref.getString("log","暂无记录"));break;case 8:help();break;}
+  new AlertDialog.Builder(this).setTitle("帧迹  "+current).setItems(menu,(dialog,n)->{
+   switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:chooseChartMotion();break;case 4:toggleMaxRefresh();break;case 5:toggleAutoUpdate();break;case 6:checkUpdates(true);break;case 7:launchScene();break;case 8:report("操作记录",pref.getString("log","暂无记录"));break;case 9:help();break;}
   }).show();
+}
+void toggleMaxRefresh(){
+  boolean on=!DisplayRefresh.isEnabled(this);
+  if(!DisplayRefresh.setEnabled(this,on)){toast("无法保存最高刷新率设置");return;}
+  if(on){
+   int hz=applyMaxRefreshRequest();
+   if(hz>0)toast("已向系统请求 "+hz+" Hz 窗口偏好 · 仅帧迹前台，实际由系统决定");
+   else toast("已开启请求，但当前显示面板没有同分辨率的可用模式");
+  }else{
+   restoreRefreshRequest();
+   toast("已关闭最高刷新率请求，交还系统控制");
+  }
 }
 void chooseChartMotion(){
   String[] labels={"即时刷新","平滑动画 · 最小缓冲 0.5 秒"};

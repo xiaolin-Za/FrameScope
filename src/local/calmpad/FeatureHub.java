@@ -38,6 +38,8 @@ final class FeatureHub extends ScrollView {
                 new Section("性能与算力", 0xffdb784c,
             new Item("算力测试", "CPU / GPU 专项烤机、双烤与潮汐环站渲染压力", "算", ORANGE,
                                 true, this::openGpuLab),
+                        new Item("流萤光栅", "屏幕刷新率实测与原创高对比拖影观察", "影", 0xff2b8978,
+                                () -> a.startActivity(new Intent(a, MotionTestActivity.class))),
                         new Item("概览", "处理器、内存、电池与实时看板", "览", 0xff0b7467,
                                 () -> a.go(0)),
                         new Item("监测工作台", "悬浮窗、采样与外观集中设置", "台", 0xff71639e,

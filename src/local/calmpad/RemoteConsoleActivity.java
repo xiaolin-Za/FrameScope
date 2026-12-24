@@ -18,7 +18,7 @@ import local.calmpad.remote.RemoteWire;
 import rikka.shizuku.Shizuku;
 
 /** Experimental Android-side remote relay UI. Target-agent mode is available first. */
-public final class RemoteConsoleActivity extends Activity {
+public final class RemoteConsoleActivity extends RefreshActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView stateText, pinText, addressText, hintText, startBtn, stopBtn;
     private final Shizuku.OnRequestPermissionResultListener permit = (code, grant) -> runOnUiThread(() -> {

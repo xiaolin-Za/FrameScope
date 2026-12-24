@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * through {@link #bridge}; no existing monitoring, cleaning or recording logic
  * is changed.
  */
-public class GpuLabActivity extends Activity {
+public class GpuLabActivity extends RefreshActivity {
     public static volatile IBridge bridge;
 
     private static final String TAG = "IgniteLab";
@@ -113,8 +113,8 @@ public class GpuLabActivity extends Activity {
             "温度曲线", "电池净功率曲线", "CPU 频率曲线", "负载曲线",
             "可用内存曲线", "电池温度曲线", "电池电量曲线", "电池电流曲线"
     };
-    private static final String[] CURVE_SERIES_A = {"GPU", "净放电", "2核", "GPU", "可用", "电池", "电量", "电流"};
-    private static final String[] CURVE_SERIES_B = {"CPU", "净充入", "6核", "CPU", "", "", "", ""};
+    private static final String[] CURVE_SERIES_A = {"GPU", "净放电", "核心0–7 各一条", "GPU", "可用", "电池", "电量", "电流"};
+    private static final String[] CURVE_SERIES_B = {"CPU", "净充入", "", "CPU", "", "", "", ""};
     private static final String[] CURVE_UNITS = {"°C", "W", "MHz", "%", "GiB", "°C", "%", "mA"};
     private static final int[] CURVE_DECIMALS = {1, 1, 0, 0, 2, 1, 0, 0};
     private static final int[] CURVE_COLOR_A = {
@@ -123,6 +123,11 @@ public class GpuLabActivity extends Activity {
     };
     private static final int[] CURVE_COLOR_B = {
             0xff8debd0, 0xff75d9f0, 0xffffd166, 0xff8debd0, 0, 0, 0, 0
+    };
+    /** One distinct line per CPU core, in core-number order. */
+    private static final int[] CORE_COLORS = {
+            0xff70d6ff, 0xff8ef0d2, 0xffb7e56b, 0xffffd166,
+            0xffff9f68, 0xffff8cab, 0xffd2a6ff, 0xff9cb8ff
     };
     private static final int[] CURVE_ORDER = {1, 0, 2, 3, 4, 5, 6, 7};
     private static final int[] HW_REFRESH_MS = {500, 1000, 2000, 5000};
@@ -241,6 +246,7 @@ public class GpuLabActivity extends Activity {
     private final TextView[] curveTitles = new TextView[CURVE_COUNT];
     private final TextView[] curveLegendA = new TextView[CURVE_COUNT];
     private final TextView[] curveLegendB = new TextView[CURVE_COUNT];
+    private final TextView[] coreLegends = new TextView[8];
     private final IgniteHistoryChart[] curveCharts = new IgniteHistoryChart[CURVE_COUNT];
     private TextView refreshButton;
     private TextView battDetailVal;
@@ -266,8 +272,6 @@ public class GpuLabActivity extends Activity {
         float gpuLoad = -1;
         float cpuLoad = -1;
         float cpuMaxMhz = -1;
-        float cpuTwoMaxMhz = -1;
-        float cpuSixMaxMhz = -1;
         float[] cpuFreqMhz = {-1, -1, -1, -1, -1, -1, -1, -1};
         int thermalStatus = -1;
         float memAvailGiB = -1;
@@ -1351,16 +1355,35 @@ public class GpuLabActivity extends Activity {
             LinearLayout chartHead = rowBox();
             curveTitles[i] = text(CURVE_TITLES[i], 12, 0xfff4fff9, true);
             add(chartHead, curveTitles[i], 0, -2, 1);
-            curveLegendA[i] = text("", 10.5f, CURVE_COLOR_A[i], true);
-            add(chartHead, curveLegendA[i], -2, -2, 0);
-            curveLegendB[i] = text("", 10.5f, CURVE_COLOR_B[i], true);
-            addM(chartHead, curveLegendB[i], -2, -2, 0, 8, 0, 0, 0);
+            if (i != 2) {
+                curveLegendA[i] = text("", 10.5f, CURVE_COLOR_A[i], true);
+                add(chartHead, curveLegendA[i], -2, -2, 0);
+                curveLegendB[i] = text("", 10.5f, CURVE_COLOR_B[i], true);
+                addM(chartHead, curveLegendB[i], -2, -2, 0, 8, 0, 0, 0);
+            }
             add(block, chartHead, -1, -2, 0);
+            if (i == 2) {
+                LinearLayout legendGrid = colBox();
+                addM(block, legendGrid, -1, -2, 0, 0, 3, 0, 0);
+                for (int rowIndex = 0; rowIndex < 2; rowIndex++) {
+                    LinearLayout legendRow = rowBox();
+                    add(legendGrid, legendRow, -1, -2, 0);
+                    for (int column = 0; column < 4; column++) {
+                        int core = rowIndex * 4 + column;
+                        TextView legend = text("", 10.5f, CORE_COLORS[core], true);
+                        legend.setSingleLine(true);
+                        add(legendRow, legend, 0, -2, 1f);
+                        coreLegends[core] = legend;
+                    }
+                }
+            }
             boolean pct = i == 3 || i == 6;
             boolean zero = i == 1 || pct;
             float minFull = i == 1 ? 1f : pct ? 100f : 0f;
-            curveCharts[i] = new IgniteHistoryChart(this, CURVE_COLOR_A[i], CURVE_COLOR_B[i],
-                    CURVE_UNITS[i], CURVE_DECIMALS[i], zero, pct, minFull);
+            curveCharts[i] = i == 2
+                    ? new IgniteHistoryChart(this, CORE_COLORS, CURVE_UNITS[i], CURVE_DECIMALS[i], zero, pct, minFull)
+                    : new IgniteHistoryChart(this, CURVE_COLOR_A[i], CURVE_COLOR_B[i],
+                            CURVE_UNITS[i], CURVE_DECIMALS[i], zero, pct, minFull);
             addM(block, curveCharts[i], -1, dp(102), 0, 0, 5, 0, 0);
             curveBlocks[i] = block;
         }
@@ -2036,8 +2059,9 @@ public class GpuLabActivity extends Activity {
             p.batteryVoltage = t.batteryVoltage;
             p.currentMa = Double.isFinite(t.currentMa) ? (float) t.currentMa : Float.NaN;
             p.cpuMaxMhz = t.cpuMaxMhz;
-            p.cpuTwoMaxMhz = t.cpuTwoMaxMhz;
-            p.cpuSixMaxMhz = t.cpuSixMaxMhz;
+            for (int core = 0; core < p.cpuCoreMhz.length; core++) {
+                p.cpuCoreMhz[core] = t.cpuFreqMhz[core];
+            }
             p.gpuLoad = t.gpuLoad;
             p.cpuLoad = t.cpuLoad;
             p.memAvailableGiB = t.memAvailGiB;
@@ -2699,8 +2723,6 @@ public class GpuLabActivity extends Activity {
                     out.cpuTemp = cpuTemp;
                     out.gpuLoad = gpuLoad;
                     out.cpuMaxMhz = cpuMaxMhz;
-                    out.cpuTwoMaxMhz = CpuClusters.twoMax(out.cpuFreqMhz);
-                    out.cpuSixMaxMhz = CpuClusters.sixMax(out.cpuFreqMhz);
                     out.memAvailGiB = memAvail;
                     out.memTotalGiB = memTotal;
                     if (cpuTotal > 0) {
@@ -2727,8 +2749,11 @@ public class GpuLabActivity extends Activity {
                     t.cpuTemp >= 0 ? t.cpuTemp : Float.NaN);
             curveCharts[1].add(Double.isFinite(t.dischargeW) ? (float) t.dischargeW : Float.NaN,
                     Double.isFinite(t.chargeW) ? (float) t.chargeW : Float.NaN);
-            curveCharts[2].add(t.cpuTwoMaxMhz > 0 ? t.cpuTwoMaxMhz : Float.NaN,
-                    t.cpuSixMaxMhz > 0 ? t.cpuSixMaxMhz : Float.NaN);
+            float[] coreSample = new float[8];
+            for (int core = 0; core < coreSample.length; core++) {
+                coreSample[core] = t.cpuFreqMhz[core] > 0 ? t.cpuFreqMhz[core] : Float.NaN;
+            }
+            curveCharts[2].add(coreSample);
             curveCharts[3].add(t.gpuLoad >= 0 ? t.gpuLoad : Float.NaN,
                     t.cpuLoad >= 0 ? t.cpuLoad : Float.NaN);
             curveCharts[4].add(t.memAvailGiB >= 0 ? t.memAvailGiB : Float.NaN, Float.NaN);
@@ -2796,10 +2821,12 @@ public class GpuLabActivity extends Activity {
                 + (Double.isFinite(t.dischargeW) ? power(t.dischargeW) : "—"));
         curveLegendB[1].setText("净充入 "
                 + (Double.isFinite(t.chargeW) ? power(t.chargeW) : "—"));
-        curveLegendA[2].setText("2核 "
-                + (t.cpuTwoMaxMhz > 0 ? String.format(Locale.US, "%.0f MHz", t.cpuTwoMaxMhz) : "—"));
-        curveLegendB[2].setText("6核 "
-                + (t.cpuSixMaxMhz > 0 ? String.format(Locale.US, "%.0f MHz", t.cpuSixMaxMhz) : "—"));
+        for (int core = 0; core < coreLegends.length; core++) {
+            boolean valid = t.cpuFreqMhz[core] > 0;
+            coreLegends[core].setText("核" + core + " "
+                    + (valid ? String.format(Locale.US, "%.0f", t.cpuFreqMhz[core]) : "—"));
+            coreLegends[core].setTextColor(valid ? CORE_COLORS[core] : MUTED);
+        }
         curveLegendA[3].setText("GPU " + percent(t.gpuLoad));
         curveLegendB[3].setText("CPU " + percent(t.cpuLoad));
         curveLegendA[4].setText("可用 "

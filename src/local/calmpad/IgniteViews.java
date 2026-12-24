@@ -404,18 +404,17 @@ class IgniteTrend extends View {
 
 /**
  * Compact last-60-sample chart used by the live hardware status card.
- * Two independently coloured series share one scale; NaN breaks a line.
+ * Independently coloured series share one scale; NaN breaks a line.
+ * Most charts use two series, while the CPU frequency chart passes eight.
  */
 class IgniteHistoryChart extends View {
     static final int CAPACITY = 60;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF background = new RectF();
-    private final float[] a = new float[CAPACITY];
-    private final float[] b = new float[CAPACITY];
+    private final float[][] series;
+    private final int[] colors;
     private final float density;
-    private final int colorA;
-    private final int colorB;
     private final String unit;
     private final int decimals;
     private final boolean zeroBased;
@@ -428,10 +427,15 @@ class IgniteHistoryChart extends View {
 
     IgniteHistoryChart(Context context, int colorA, int colorB, String unit, int decimals,
                        boolean zeroBased, boolean percentScale, float minFullScale) {
+        this(context, new int[]{colorA, colorB}, unit, decimals, zeroBased, percentScale, minFullScale);
+    }
+
+    IgniteHistoryChart(Context context, int[] colors, String unit, int decimals,
+                       boolean zeroBased, boolean percentScale, float minFullScale) {
         super(context);
         density = context.getResources().getDisplayMetrics().density;
-        this.colorA = colorA;
-        this.colorB = colorB;
+        this.colors = colors == null ? new int[0] : colors.clone();
+        this.series = new float[this.colors.length][CAPACITY];
         this.unit = unit;
         this.decimals = decimals;
         this.zeroBased = zeroBased;
@@ -441,6 +445,10 @@ class IgniteHistoryChart extends View {
     }
 
     void add(float first, float second) {
+        add(new float[]{first, second});
+    }
+
+    void add(float[] sample) {
         long now = SystemClock.elapsedRealtime();
         if (lastArrivalWall > 0L) {
             long gap = now - lastArrivalWall;
@@ -448,13 +456,13 @@ class IgniteHistoryChart extends View {
         }
         lastArrivalWall = now;
         if (count == CAPACITY) {
-            System.arraycopy(a, 1, a, 0, CAPACITY - 1);
-            System.arraycopy(b, 1, b, 0, CAPACITY - 1);
+            for (float[] values : series) System.arraycopy(values, 1, values, 0, CAPACITY - 1);
             System.arraycopy(stamps, 1, stamps, 0, CAPACITY - 1);
             count--;
         }
-        a[count] = first;
-        b[count] = second;
+        for (int k = 0; k < series.length; k++) {
+            series[k][count] = sample != null && k < sample.length ? sample[k] : Float.NaN;
+        }
         stamps[count] = now;
         count++;
         invalidate();
@@ -493,15 +501,9 @@ class IgniteHistoryChart extends View {
         }
         float min = Float.MAX_VALUE;
         float max = -Float.MAX_VALUE;
-        for (int i = 0; i < count; i++) {
-            if (finite(a[i])) {
-                min = Math.min(min, a[i]);
-                max = Math.max(max, a[i]);
-            }
-            if (finite(b[i])) {
-                min = Math.min(min, b[i]);
-                max = Math.max(max, b[i]);
-            }
+        for (float[] values : series) for (int i = 0; i < count; i++) if (finite(values[i])) {
+            min = Math.min(min, values[i]);
+            max = Math.max(max, values[i]);
         }
         label.setStyle(Paint.Style.FILL);
         label.setTextSize(density * 10f);
@@ -532,26 +534,17 @@ class IgniteHistoryChart extends View {
             frame = ChartPlayback.locate(stamps, count, targetWall);
             min = Float.MAX_VALUE;
             max = -Float.MAX_VALUE;
-            for (int i = 0; i <= frame.index; i++) {
-                if (finite(a[i])) {
-                    min = Math.min(min, a[i]);
-                    max = Math.max(max, a[i]);
-                }
-                if (finite(b[i])) {
-                    min = Math.min(min, b[i]);
-                    max = Math.max(max, b[i]);
-                }
+            for (float[] values : series) for (int i = 0; i <= frame.index; i++) if (finite(values[i])) {
+                min = Math.min(min, values[i]);
+                max = Math.max(max, values[i]);
             }
             if (frame.fraction > 0f && frame.index + 1 < count) {
-                float nextA = ChartPlayback.lerp(a[frame.index], a[frame.index + 1], frame.fraction);
-                float nextB = ChartPlayback.lerp(b[frame.index], b[frame.index + 1], frame.fraction);
-                if (finite(nextA)) {
-                    min = Math.min(min, nextA);
-                    max = Math.max(max, nextA);
-                }
-                if (finite(nextB)) {
-                    min = Math.min(min, nextB);
-                    max = Math.max(max, nextB);
+                for (float[] values : series) {
+                    float next = ChartPlayback.lerp(values[frame.index], values[frame.index + 1], frame.fraction);
+                    if (finite(next)) {
+                        min = Math.min(min, next);
+                        max = Math.max(max, next);
+                    }
                 }
             }
             if (min == Float.MAX_VALUE) {
@@ -581,8 +574,9 @@ class IgniteHistoryChart extends View {
         canvas.drawText(formatAxis(min), right, h - density * 3f, label);
         float step = (right - left) / (CAPACITY - 1f);
         float startX = right - Math.max(0, count - 1) * step;
-        drawSeries(canvas, a, colorA, startX, step, left, right, top, bottom, min, span, frame);
-        drawSeries(canvas, b, colorB, startX, step, left, right, top, bottom, min, span, frame);
+        for (int k = 0; k < series.length; k++) {
+            drawSeries(canvas, series[k], colors[k], startX, step, left, right, top, bottom, min, span, frame);
+        }
         if (smooth && count >= 2 && targetWall < stamps[count - 1]) {
             postInvalidateOnAnimation();
         }

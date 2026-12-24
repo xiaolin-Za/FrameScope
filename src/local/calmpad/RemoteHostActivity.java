@@ -45,7 +45,7 @@ import local.calmpad.remote.RemoteWire;
  * Android-host prototype. It connects to another Android device running FrameScope's
  * installed target agent over USB tethering (or a manually entered reachable address).
  */
-public final class RemoteHostActivity extends Activity {
+public final class RemoteHostActivity extends RefreshActivity {
     private static final int REQ_CSV = 0x2901;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<RemoteWire.Sample> samples = new ArrayList<>();

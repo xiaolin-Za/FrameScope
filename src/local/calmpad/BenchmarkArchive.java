@@ -11,6 +11,7 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 
 /** Point-by-point data files for saved compute test archives. */
 final class BenchmarkArchive {
@@ -29,30 +30,37 @@ final class BenchmarkArchive {
         float gpuTemp = Float.NaN, cpuTemp = Float.NaN, batteryTemp = Float.NaN;
         float batteryW = Float.NaN, batteryPct = Float.NaN, batteryVoltage = Float.NaN;
         float currentMa = Float.NaN, cpuMaxMhz = Float.NaN;
-        float cpuTwoMaxMhz = Float.NaN, cpuSixMaxMhz = Float.NaN;
+        final float[] cpuCoreMhz = new float[8];
         float gpuLoad = Float.NaN, cpuLoad = Float.NaN, memAvailableGiB = Float.NaN;
         int thermalStatus = -1;
+
+        HardwarePoint() {
+            Arrays.fill(cpuCoreMhz, Float.NaN);
+        }
     }
 
     static final class Data {
         final ArrayList<GflopsPoint> gpu = new ArrayList<>();
         final ArrayList<GflopsPoint> cpu = new ArrayList<>();
         final ArrayList<HardwarePoint> hardware = new ArrayList<>();
+        int version = 1;
 
         JSONObject toJson() throws Exception {
             JSONObject out = new JSONObject();
-            out.put("version", 2);
+            out.put("version", 3);
             JSONArray g = new JSONArray();
             for (GflopsPoint p : gpu) g.put(new JSONArray().put(p.elapsedMs).put(p.gflops));
             JSONArray c = new JSONArray();
             for (GflopsPoint p : cpu) c.put(new JSONArray().put(p.elapsedMs).put(p.gflops));
             JSONArray h = new JSONArray();
             for (HardwarePoint p : hardware) {
-                h.put(new JSONArray().put(p.elapsedMs).put(num(p.gpuTemp)).put(num(p.cpuTemp))
+                JSONArray row = new JSONArray().put(p.elapsedMs).put(num(p.gpuTemp)).put(num(p.cpuTemp))
                         .put(num(p.batteryTemp)).put(num(p.batteryW)).put(num(p.batteryPct))
                         .put(num(p.batteryVoltage)).put(num(p.currentMa)).put(num(p.cpuMaxMhz))
                         .put(num(p.gpuLoad)).put(num(p.cpuLoad)).put(num(p.memAvailableGiB))
-                        .put(p.thermalStatus).put(num(p.cpuTwoMaxMhz)).put(num(p.cpuSixMaxMhz)));
+                        .put(p.thermalStatus);
+                for (float mhz : p.cpuCoreMhz) row.put(num(mhz));
+                h.put(row);
             }
             out.put("gpu", g);
             out.put("cpu", c);
@@ -62,6 +70,7 @@ final class BenchmarkArchive {
 
         static Data fromJson(JSONObject o) {
             Data d = new Data();
+            d.version = o.optInt("version", 1);
             JSONArray g = o.optJSONArray("gpu");
             if (g != null) for (int i = 0; i < g.length(); i++) {
                 JSONArray row = g.optJSONArray(i);
@@ -98,8 +107,11 @@ final class BenchmarkArchive {
                 p.cpuLoad = (float) row.optDouble(10, Double.NaN);
                 p.memAvailableGiB = (float) row.optDouble(11, Double.NaN);
                 p.thermalStatus = row.optInt(12, -1);
-                p.cpuTwoMaxMhz = (float) row.optDouble(13, Double.NaN);
-                p.cpuSixMaxMhz = (float) row.optDouble(14, Double.NaN);
+                if (d.version >= 3) {
+                    for (int core = 0; core < p.cpuCoreMhz.length; core++) {
+                        p.cpuCoreMhz[core] = (float) row.optDouble(13 + core, Double.NaN);
+                    }
+                }
                 d.hardware.add(p);
             }
             return d;

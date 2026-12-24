@@ -7,6 +7,7 @@ import android.widget.*;
 import java.util.*;
 final class Board extends View{
  final Main a;
+ final Handler schedule=new Handler(Looper.getMainLooper());
  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);Canvas c;
  int base=0xff0a0b0c,track=0xff1d1e20,blue=0xff1c538d,text=0xffdadbdd,muted=0xffa3a5aa,dim=0xff84878c;
  int[][] f=new int[8][3];
@@ -39,7 +40,10 @@ final class Board extends View{
  }
  void update(){
   if(!a.live||a.page!=0)return;
-  removeCallbacks(job);postDelayed(job,Sample.interval(a.pref,1500));
+  // In portrait this Board provides data to PhoneOverview without being
+  // attached to a window. View.postDelayed on an unattached View never runs;
+  // schedule on the main looper so sampling continues in both layouts.
+  schedule.removeCallbacks(job);schedule.postDelayed(job,Sample.interval(a.pref,1500));
    BatteryGauge.Reading battery=BatteryGauge.read(a);
    batt=battery.percent>=0?String.format(Locale.US,"%.0f%%   %.2f V",battery.percent,battery.voltageV):"—";
    btempC=battery.temperatureC;
