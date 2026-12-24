@@ -58,6 +58,7 @@ public class GpuLabActivity extends Activity {
     private static final String TAG = "IgniteLab";
     private static final String PREFS = "ignite";
     private static final String HISTORY = "history";
+    private static final String BEST_SCORE = "quick_best_score";
     private static final String INTRO_TEXT =
             "01  FP32 向量｜4 路 vec4 独立乘加，测单精度峰值。\n"
                     + "02  半精度 mediump｜同一内核走 mediump，对比驱动半精度路径；是否 FP16 由 GPU 决定。\n"
@@ -65,7 +66,15 @@ public class GpuLabActivity extends Activity {
                     + "04  INT32 整数｜uvec4 独立乘加，成绩单位 GOPS（十亿次整数运算/秒）。\n"
                     + "05  内存带宽｜64 MiB 双缓冲拷贝，读写合计 128 MiB / 轮，成绩单位 GB/s。\n"
                     + "专项烤机｜可选 MADD / MUL / ADD / MADD+ADD、vec4 / vec3 / vec2 / 标量、FP32 / mediump，预设 30 / 60 / 180 秒、自定义 5–3600 秒或永续手动停止，观察算力、温度和功耗曲线。\n"
-                    + "读分口径｜乘加计 2 FLOPs，乘或加计 1 FLOP；三轮取中位数并用 glFinish 同步的墙钟时间。成绩不是硬件理论峰值，温度、供电和后台负载都会影响结果；关闭悬浮窗可减少干扰。";
+                    + "读分口径｜乘加计 2 FLOPs，乘或加计 1 FLOP；三轮取中位数并用 glFinish 同步的墙钟时间。成绩不是硬件理论峰值，温度、供电和后台负载都会影响结果；关闭悬浮窗可减少干扰。\n"
+                    + "综合算力分｜一轮体检五项等权折算，YLP-W00 实测基准对应 1000 分；点按「帧迹算力分」卡可看完整口径。";
+    private static final String SCORE_TEXT =
+            "帧迹算力分是帧迹内部的相对跑分，只比较本应用标准五项体检：\n\n"
+                    + "分数 = 1000 ×（FP32 ÷ 1787.7 + mediump ÷ 1964.0 + 矩阵 ÷ 2101.3 + INT32 ÷ 797.6 + 带宽 ÷ 24.7）÷ 5\n\n"
+                    + "五项等权，FP32、mediump、矩阵单位 GFLOPS，INT32 单位 GOPS，带宽单位 GB/s；结果四舍五入到整数。参考值来自 YLP-W00 的公开实测样本，恰好对应 1000 分。\n\n"
+                    + "它不是安兔兔、3DMark 等第三方跑分，也不代表游戏帧率。分数受温度、供电、驱动和后台负载影响，请结合原始五项成绩和测试状态判断。\n\n"
+                    + "结果卡同时显示最近一次完整闪测的「本次」分数和历史最高的「最高」分数，两者都保存在本机，重启应用后仍保留。清空测试档案会同时清空最高分。\n\n"
+                    + "只有标准「一轮体检」会生成算力分。烤机使用自定义内核和时长，不生成这项分数。";
 
     private static final int BG = 0xfff3f0e7;
     private static final int INK = 0xff173f37;
@@ -84,6 +93,11 @@ public class GpuLabActivity extends Activity {
     private static final int[] DURATIONS = {30, 60, 180};
     private static final int MIN_STRESS_SECONDS = 5;
     private static final int MAX_STRESS_SECONDS = 3600;
+    private static final double SCORE_FP32 = 1787.7;
+    private static final double SCORE_HALF = 1964.0;
+    private static final double SCORE_MATRIX = 2101.3;
+    private static final double SCORE_INTEGER = 797.6;
+    private static final double SCORE_BANDWIDTH = 24.7;
     private static final String[] OPS = {"MADD", "MUL", "ADD", "MIX"};
     private static final int[] WIDTHS = {4, 3, 2, 1};
     private static final String[] QUICK_CAPTIONS =
@@ -174,6 +188,10 @@ public class GpuLabActivity extends Activity {
     private TextView quickStatus;
     private final QuickRow[] quickRows = new QuickRow[5];
     private TextView stressStatus;
+    private TextView quickScore;
+    private TextView quickBest;
+    private double quickLatestScore = -1;
+    private long quickBestScore = -1;
     private TextView stressStart;
     private TextView stressCurrent;
     private TextView stressAverage;
@@ -242,6 +260,7 @@ public class GpuLabActivity extends Activity {
         double matrix = -1;
         double integer = -1;
         double bandwidth = -1;
+        double score = -1;
         double peak = -1;
         double average = -1;
         double retention = -1;
@@ -263,6 +282,7 @@ public class GpuLabActivity extends Activity {
             o.put("matrix", matrix);
             o.put("integer", integer);
             o.put("bandwidth", bandwidth);
+            o.put("score", score);
             o.put("peak", peak);
             o.put("average", average);
             o.put("retention", retention);
@@ -286,6 +306,7 @@ public class GpuLabActivity extends Activity {
             r.matrix = o.optDouble("matrix", -1);
             r.integer = o.optDouble("integer", -1);
             r.bandwidth = o.optDouble("bandwidth", -1);
+            r.score = o.optDouble("score", -1);
             r.peak = o.optDouble("peak", -1);
             r.average = o.optDouble("average", -1);
             r.retention = o.optDouble("retention", -1);
@@ -308,6 +329,7 @@ public class GpuLabActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        quickBestScore = prefs.getLong(BEST_SCORE, -1);
         stressDurationS = prefs.getInt("stress_duration_s", 60);
         if (stressDurationS != 0
                 && (stressDurationS < MIN_STRESS_SECONDS || stressDurationS > MAX_STRESS_SECONDS)) {
@@ -607,8 +629,38 @@ public class GpuLabActivity extends Activity {
         setPill(quickStatus, "待命", 0xffe6eee8, SOFT);
         add(head, quickStatus, -2, -2, 0);
         addM(card, head, -1, -2, 0, 0, 0, 0, 3);
-        addM(card, text("向量、半精度、矩阵、整数与内存带宽，五项一次跑完。",
+        addM(card, text("向量、半精度、矩阵、整数与内存带宽，五项一次跑完并生成算力分。",
                 12, SOFT, false), -1, -2, 0, 0, 0, 0, 7);
+        LinearLayout scoreBox = rowBox();
+        scoreBox.setBackground(rounded(0xfffff1da, 18));
+        scoreBox.setPadding(dp(14), dp(10), dp(16), dp(10));
+        scoreBox.setOnClickListener(v -> showScoreInfo());
+        LinearLayout scoreCopy = colBox();
+        scoreCopy.setGravity(Gravity.CENTER_VERTICAL);
+        add(scoreCopy, text("帧迹算力分", 14, INK, true), -1, -2, 0);
+        addM(scoreCopy, text("5 项等权相对分 · YLP-W00 基准 1000 · 点按看口径",
+                10.5f, SOFT, false), -1, -2, 0, 0, 3, 0, 0);
+        add(scoreBox, scoreCopy, 0, -2, 1);
+        LinearLayout scores = rowBox();
+        scores.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout latest = colBox();
+        latest.setGravity(Gravity.END);
+        add(latest, text("本次", 10.5f, SOFT, true), -1, -2, 0);
+        quickScore = text(quickLatestScore > 0 ? fmt0(quickLatestScore) + " 分" : "—",
+                27, 0xff8a4d17, true);
+        quickScore.setGravity(Gravity.END);
+        add(latest, quickScore, -1, -2, 0);
+        add(scores, latest, -2, -2, 0);
+        LinearLayout best = colBox();
+        best.setGravity(Gravity.END);
+        add(best, text("最高", 10.5f, SOFT, true), -1, -2, 0);
+        quickBest = text(quickBestScore > 0 ? fmt0(quickBestScore) + " 分" : "—",
+                22, 0xff6f6b4f, true);
+        quickBest.setGravity(Gravity.END);
+        add(best, quickBest, -1, -2, 0);
+        addM(scores, best, -2, -2, 0, 16, 0, 0, 0);
+        addM(scoreBox, scores, -2, -2, 0, 12, 0, 0, 0);
+        addM(card, scoreBox, -1, -2, 0, 0, 10, 0, 2);
         quickRows[0] = quickRow("01", "FP32 单精度算力", "4 路 vec4 独立乘加 · 每轮 68.7 GFLOP",
                 0xffdff2e8, TEAL, "GFLOPS", "等待测试");
         quickRows[1] = quickRow("02", "半精度 mediump", "同一内核负载 · 观察驱动半精度路径",
@@ -635,6 +687,12 @@ public class GpuLabActivity extends Activity {
     private void showIntro() {
         new AlertDialog.Builder(this).setTitle("测试内容介绍")
                 .setMessage(INTRO_TEXT)
+                .setPositiveButton("知道了", null).show();
+    }
+
+    private void showScoreInfo() {
+        new AlertDialog.Builder(this).setTitle("帧迹算力分怎么算")
+                .setMessage(SCORE_TEXT)
                 .setPositiveButton("知道了", null).show();
     }
 
@@ -1452,6 +1510,7 @@ public class GpuLabActivity extends Activity {
         resetRunExtremes();
         stressStartedAt = SystemClock.elapsedRealtime();
         setPill(quickStatus, "测量中", 0xffffe8d8, 0xffa64827);
+        if (quickScore != null) quickScore.setText("…");
         for (QuickRow row : quickRows) {
             row.value.setText("…");
             row.note.setText("测量中");
@@ -1528,6 +1587,15 @@ public class GpuLabActivity extends Activity {
         busy = false;
         stressRunning = false;
         currentQuick = result;
+        double score = scoreOf(result);
+        if (score > 0) {
+            quickLatestScore = score;
+            if (score > quickBestScore) {
+                quickBestScore = Math.round(score);
+                prefs.edit().putLong(BEST_SCORE, quickBestScore).commit();
+            }
+        }
+        renderQuickScores();
         quickRows[0].value.setText(fmt0(result.fp32.gflops));
         quickRows[0].note.setText("波动 " + fmt2(result.fp32.variabilityPct) + "% · 校验通过");
         quickRows[1].value.setText(fmt0(result.half.gflops));
@@ -1544,7 +1612,7 @@ public class GpuLabActivity extends Activity {
         heroUnit.setText("GFLOPS");
         heroLabel.setText("FP32 单精度实测峰值 · 已完成");
         heroSub.setText("半精度为 FP32 的 " + fmt1(ratio) + "% · 矩阵 " + fmt0(result.matrix.gflops)
-                + " · 整数 " + fmt0(result.integer.gflops) + " GOPS");
+                + " · 整数 " + fmt0(result.integer.gflops) + " GOPS · 算力分 " + fmt0(score));
         dial.setAccent(GOLD);
         dial.setState(100, "完成", "一轮体检");
         setPill(quickStatus, "已完成", 0xffd9f1e5, 0xff0a665b);
@@ -1556,6 +1624,7 @@ public class GpuLabActivity extends Activity {
         rec.matrix = result.matrix.gflops;
         rec.integer = result.integer.gflops;
         rec.bandwidth = result.bandwidth.gbPerSec;
+        rec.score = score;
         rec.maxGpuTemp = runMaxGpu;
         rec.maxCpuTemp = runMaxCpu;
         rec.maxDischarge = runMaxDischarge;
@@ -1570,6 +1639,7 @@ public class GpuLabActivity extends Activity {
         stressRunning = false;
         cancel.set(false);
         setPill(quickStatus, "已停止", 0xfff4ead8, 0xff856226);
+        renderQuickScores();
         for (QuickRow row : quickRows) {
             row.value.setText("—");
             row.note.setText("未完成");
@@ -1582,10 +1652,21 @@ public class GpuLabActivity extends Activity {
 
     private void onEngineRunFailed(int token, Throwable t) {
         if (destroyed || token != runToken) return;
+        boolean quick = !stressRunning;
         busy = false;
         stressRunning = false;
         cancel.set(false);
+        if (quick) renderQuickScores();
         fail("测试未完成", t);
+    }
+
+    private void renderQuickScores() {
+        if (quickScore != null) {
+            quickScore.setText(quickLatestScore > 0 ? fmt0(quickLatestScore) + " 分" : "—");
+        }
+        if (quickBest != null) {
+            quickBest.setText(quickBestScore > 0 ? fmt0(quickBestScore) + " 分" : "—");
+        }
     }
 
     private void startStress() {
@@ -1983,15 +2064,35 @@ public class GpuLabActivity extends Activity {
 
     private void loadHistory() {
         records.clear();
+        quickLatestScore = -1;
         String raw = prefs.getString(HISTORY, "[]");
+        boolean migrated = false;
         try {
             JSONArray array = new JSONArray(raw);
             for (int i = 0; i < array.length() && i < 20; i++) {
                 JSONObject object = array.optJSONObject(i);
-                if (object != null) records.add(Record.fromJson(object));
+                if (object != null) {
+                    Record record = Record.fromJson(object);
+                    if ("quick".equals(record.type) && record.score <= 0) {
+                        double score = scoreOf(record.fp32, record.half, record.matrix,
+                                record.integer, record.bandwidth);
+                        if (score > 0) {
+                            record.score = score;
+                            migrated = true;
+                        }
+                    }
+                    records.add(record);
+                    if ("quick".equals(record.type) && record.score > 0) {
+                        if (quickLatestScore < 0) quickLatestScore = record.score;
+                        if (record.score > quickBestScore) quickBestScore = Math.round(record.score);
+                    }
+                }
             }
         } catch (Exception ignored) {
         }
+        long storedBest = prefs.getLong(BEST_SCORE, -1);
+        if (migrated) saveHistory();
+        if (quickBestScore > storedBest) prefs.edit().putLong(BEST_SCORE, quickBestScore).commit();
     }
 
     private void saveHistory() {
@@ -2002,7 +2103,8 @@ public class GpuLabActivity extends Activity {
             } catch (Exception ignored) {
             }
         }
-        prefs.edit().putString(HISTORY, array.toString()).apply();
+        // 成绩刚产生就可能被进程回收：提交到磁盘完成后再离开结果回调。
+        prefs.edit().putString(HISTORY, array.toString()).commit();
     }
 
     private void addRecord(Record record) {
@@ -2054,7 +2156,10 @@ public class GpuLabActivity extends Activity {
                     addM(block, text(power, 11.5f, MUTED, false), -1, -2, 0, 0, 4, 0, 0);
                 }
             } else {
-                title = text("闪测  ·  " + when, 13, INK, true);
+                double score = r.score > 0 ? r.score
+                        : scoreOf(r.fp32, r.half, r.matrix, r.integer, r.bandwidth);
+                title = text("闪测" + (score > 0 ? "  " + fmt0(score) + " 分" : "")
+                        + "  ·  " + when, 13, INK, true);
                 add(block, title, -1, -2, 0);
                 TextView line1 = text("FP32 " + fmt0(r.fp32) + "  ·  mediump "
                         + fmt0(r.half) + " GFLOPS", 12, SOFT, false);
@@ -2082,9 +2187,31 @@ public class GpuLabActivity extends Activity {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("清空", (d, w) -> {
                     records.clear();
-                    prefs.edit().remove(HISTORY).apply();
+                    quickLatestScore = -1;
+                    quickBestScore = -1;
+                    currentQuick = null;
+                    prefs.edit().remove(HISTORY).remove(BEST_SCORE).commit();
+                    renderQuickScores();
                     renderHistory();
                 }).show();
+    }
+
+    private static double scoreOf(GpuEngine.QuickResult result) {
+        return scoreOf(result.fp32.gflops, result.half.gflops, result.matrix.gflops,
+                result.integer.gflops, result.bandwidth.gbPerSec);
+    }
+
+    private static double scoreOf(double fp32, double half, double matrix,
+                                  double integer, double bandwidth) {
+        if (!(Double.isFinite(fp32) && Double.isFinite(half) && Double.isFinite(matrix)
+                && Double.isFinite(integer) && Double.isFinite(bandwidth)
+                && fp32 > 0 && half > 0 && matrix > 0 && integer > 0 && bandwidth > 0)) {
+            return -1;
+        }
+        double score = 1000.0 * (fp32 / SCORE_FP32 + half / SCORE_HALF
+                + matrix / SCORE_MATRIX + integer / SCORE_INTEGER
+                + bandwidth / SCORE_BANDWIDTH) / 5.0;
+        return Double.isFinite(score) ? Math.round(score) : -1;
     }
 
     private static String fmt0(double value) {

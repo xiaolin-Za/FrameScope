@@ -30,7 +30,7 @@ final class FeatureHub extends ScrollView {
     private void build() {
         Section[] sections = {
                 new Section("性能与算力", 0xffdb784c,
-                        new Item("算力测试", "GPU 闪测、烤机与频率采样", "算", ORANGE,
+                        new Item("算力测试", "GPU 闪测跑分、烤机与频率采样", "算", ORANGE,
                                 true, this::openGpuLab),
                         new Item("概览", "处理器、内存、电池与实时看板", "览", 0xff0b7467,
                                 () -> a.go(0)),
