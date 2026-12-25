@@ -19,7 +19,11 @@ public final class Bridge extends IBridge.Stub {
   });
   new Thread(ft).start();
   try{
-   if(!p.waitFor(args.length>1&&args[1].equals("compile")?180:15,TimeUnit.SECONDS))throw new IOException("系统响应超时");
+   if(args.length>1&&args[1].equals("compile")){
+    // pm waits for artd's job; killing only this client leaves dex2oat running
+    // while the caller starts another package. Wait for the real completion.
+    p.waitFor();
+   }else if(!p.waitFor(15,TimeUnit.SECONDS))throw new IOException("系统响应超时");
    String s=ft.get(2,TimeUnit.SECONDS);
    if(p.exitValue()!=0||s.startsWith("Error")||s.contains("SecurityException")||s.startsWith("Exception"))throw new IOException("系统拒绝操作");
    return s;
@@ -180,7 +184,29 @@ public final class Bridge extends IBridge.Stub {
   }
   return out.toString();
  }
- public synchronized String call(int action,String pkg,int uid){
+ public String call(int action,String pkg,int uid){
+  if(action==20)return compilePackage(pkg,uid);
+  synchronized(this){return callLocked(action,pkg,uid);}
+ }
+ /**
+  * ART compilation can take minutes. Keep it outside the telemetry lock so
+  * CPU/frequency/process reads still return while one package is compiling.
+  */
+ private String compilePackage(String pkg,int uid){
+  try{
+   if(android.os.Process.myUid()!=2000)return "仅支持 ADB 模式";
+   if(uid<10000||uid>19999||!pkg.matches("[a-zA-Z][a-zA-Z0-9_.]+")||pkg.equals("local.calmpad")||pkg.equals("moe.shizuku.privileged.api"))return "受保护";
+   String list=exec("pm","list","packages","-3","-U","--user","0","--uid",String.valueOf(uid));
+   if(!list.equals("package:"+pkg+" uid:"+uid))return "包名变化或共享 UID";
+   int state=Integer.parseInt(exec("cmd","activity","get-uid-state",String.valueOf(uid)).split(" ")[0]);
+   if(state<10)return "跳过前台或重要服务";
+   // Keep ART's original priority: the concurrency fix, not throttling, is
+   // what keeps telemetry responsive during forced compilation.
+   String r=exec("pm","compile","-f","-m","speed",pkg);
+   return r.contains("Success")?"OK":"系统未确认编译结果";
+  }catch(Exception e){return "操作未确认，请刷新检查";}
+ }
+ private synchronized String callLocked(int action,String pkg,int uid){
   try{
    if(android.os.Process.myUid()!=2000)return "仅支持 ADB 模式";
     if(action==14){
@@ -225,7 +251,6 @@ public final class Bridge extends IBridge.Stub {
     int state=Integer.parseInt(exec("cmd","activity","get-uid-state",String.valueOf(uid)).split(" ")[0]);
     if(state<10||((action==2||action==3)&&state<15))return "跳过前台或重要服务";
    }
-   if(action==20){String r=exec("pm","compile","-f","-m","speed",pkg);return r.contains("Success")?"OK":"系统未确认编译结果";}
    if(action==1){exec("am","kill","--user","0",pkg);return "OK";}
    if(action==2){exec("am","force-stop","--user","0",pkg);return "OK";}
    if(action==3){

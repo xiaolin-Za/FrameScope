@@ -40,8 +40,25 @@ public class Main extends RefreshActivity {
  }
  ArrayList<Item> all=new ArrayList<>(), shown=new ArrayList<>();
  Set<String> chosen=new HashSet<>();
- SharedPreferences pref;
- ExecutorService worker=Executors.newSingleThreadExecutor();
+  SharedPreferences pref;
+  ExecutorService worker=Executors.newSingleThreadExecutor();
+  static final ExecutorService compileWorker=Executors.newSingleThreadExecutor();
+  // Compilation is owned by the process, not by one Activity instance: a
+  // rotation or leaving Main must neither start a second ART job nor unbind
+  // the Shizuku service while the current package is still compiling.
+  static volatile boolean compileActive,compileStopRequested;
+  static volatile String compileCurrent="";
+  static volatile int compilePosition,compileTotal;
+  static volatile long compileStartedAt,compileItemStartedAt;
+  static final android.os.Handler compileUi=new android.os.Handler(android.os.Looper.getMainLooper());
+  static final Runnable compileTicker=new Runnable(){
+   public void run(){
+    if(!compileActive)return;
+    Main current=ui;
+    if(current!=null&&!current.isDestroyed())current.updateCompileUi();
+    compileUi.postDelayed(this,1000);
+   }
+  };
   // Owned by this process, not by one Activity instance: rotation recreates
   // Main/GpuLabActivity but must not tear down the Shizuku user service.
   static volatile IBridge api;
@@ -93,7 +110,7 @@ public class Main extends RefreshActivity {
   cancelUpdateDownload(false);
   if(ui==this)ui=null;
   Shizuku.removeBinderReceivedListener(arrived);Shizuku.removeRequestPermissionResultListener(permit);Shizuku.removeBinderDeadListener(died);
-   if(!isChangingConfigurations()&&!busy&&api!=null&&!FloatMeter.active){
+   if(!isChangingConfigurations()&&!busy&&!compileActive&&api!=null&&!FloatMeter.active){
     try{Shizuku.unbindUserService(args,conn,true);}catch(Exception ignored){}
     if(GpuLabActivity.bridge==api)GpuLabActivity.bridge=null;
     api=null;binding=false;
@@ -109,7 +126,7 @@ public class Main extends RefreshActivity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
- args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(62);
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(64);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
@@ -171,7 +188,7 @@ public class Main extends RefreshActivity {
    for(int j=0;j<5;j++){int k=j;tabs[j]=button(names[j],BG,INK,v->selectAppFilter(k,true,0));if(widthDp<520){tabs[j].setTextSize(11);tabs[j].setSingleLine(true);tabs[j].setPadding(d(1),0,d(1),0);}add(bar,tabs[j],0,39,1,2);}
   add(main,bar,-1,-2,0,0);
   add(main,stack(true),-1,0,1,4);pages=new FrameLayout(this);tasksPage();scenes=new ScrollView(this);scenes.addView(sceneRoot=box(true));
-  board=new Board(this);if(widthDp<1000){PhoneOverview phone=new PhoneOverview(this,board);phone.setContentDescription("设备概览，点处理器查看进程，点内存管理应用，点显卡采样频率，点电池查看监测");pages.addView(phone);}else pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);lab=new Lab(this);pages.addView(lab.scroll);hub=new FeatureHub(this);pages.addView(hub);keepAlivePage();add(root,pages,-1,0,1,0);pager=new FlowPager(this);go(initialPage);
+  board=new Board(this);if(widthDp<1000){PhoneOverview phone=new PhoneOverview(this,board);phone.setContentDescription("设备概览，点处理器查看进程，点内存管理应用，点电池查看监测");pages.addView(phone);}else pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);lab=new Lab(this);pages.addView(lab.scroll);hub=new FeatureHub(this);pages.addView(hub);keepAlivePage();add(root,pages,-1,0,1,0);pager=new FlowPager(this);go(initialPage);
   layout();setContentView(root);Motion.install(this);
   search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){chosen.clear();filter();}public void afterTextChanged(Editable e){}});
   Shizuku.addBinderReceivedListenerSticky(arrived);Shizuku.addRequestPermissionResultListener(permit);Shizuku.addBinderDeadListener(died);
@@ -242,26 +259,52 @@ public class Main extends RefreshActivity {
  }
  void update(){update(true);}
  void update(boolean notify){
-  int n=chosen.size();selected.setText(busy?"正在处理…":n==0?"先选择应用":"已选择 "+n+" 个应用");
+   int n=chosen.size();boolean locked=busy||compileActive;selected.setText(busy?"正在处理…":n==0?"先选择应用":"已选择 "+n+" 个应用");
   ArrayList<String> pick=new ArrayList<>();for(Item i:all)if(chosen.contains(i.p)&&pick.size()<3)pick.add(i.name);
   long usedKb=0;for(Item i:all)if(chosen.contains(i.p))usedKb+=i.rss;
   String size=usedKb>=1048576?fmt("%.2f GiB",usedKb/1048576.):fmt("%.0f MiB",usedKb/1024.);
   guide.setText(api==null?"点右上角设置连接 Shizuku":all.isEmpty()?(busy?"正在读取应用列表…":"请点刷新读取应用列表"):n==0?(tab==4?"在「全部」中找应用，点行内「保活」即可加入；点「已保活」可取消。":tab==3?"保护名单中的应用不参与清理、强停等破坏性批量操作。":tab==2?"已限制名单可先恢复，再选择保活或其他操作。":tab==1?"轻点列表中的运行中应用，再选下方操作。":"想腾出运行内存？从「运行中」挑几个暂时不用的应用。"):(usedKb>0?"合计约 "+size+" · ":"")+TextUtils.join("、",pick)+(n>3?" 等":"")+"。点下方操作会先确认名单。");
   boolean anySaved=false;for(Item i:all)if(pref.contains(i.key())){anySaved=true;break;}
   for(int x=0;x<appActionViews.size();x++){
-   int op=appActionOps.get(x);boolean usable=(op==5?(n>0||anySaved):n>0)&&!busy;
+    int op=appActionOps.get(x);boolean usable=(op==5?(n>0||anySaved):n>0)&&!locked;
    appActionViews.get(x).setEnabled(usable);appActionViews.get(x).setAlpha(usable?1f:.36f);
   }
   int cleanable=0;for(Item i:all)if(i.rss>0&&!i.guard)cleanable++;
-  if(appCleanButton!=null){boolean usable=cleanable>0&&!busy;appCleanButton.setText(cleanable>0?"一键清理 "+cleanable+" 个运行中应用":"暂无运行中应用");appCleanButton.setEnabled(usable);appCleanButton.setAlpha(usable?1f:.42f);}
+   if(appCleanButton!=null){boolean usable=cleanable>0&&!locked;appCleanButton.setText(cleanable>0?"一键清理 "+cleanable+" 个运行中应用":"暂无运行中应用");appCleanButton.setEnabled(usable);appCleanButton.setAlpha(usable?1f:.42f);}
   boolean canSelect=false;for(Item i:shown)if(!i.guard){canSelect=true;break;}
-  if(appAllButton!=null){appAllButton.setEnabled(canSelect&&!busy);appAllButton.setAlpha(canSelect&&!busy?1f:.36f);}
-  if(appClearButton!=null){appClearButton.setEnabled(n>0&&!busy);appClearButton.setAlpha(n>0&&!busy?1f:.36f);}
-  if(appSaveButton!=null){boolean usable=n>0&&!busy;appSaveButton.setEnabled(usable);appSaveButton.setAlpha(usable?1f:.36f);}
-  if(notify)adapter.notifyDataSetChanged();
- }
- void cleanupRunning(){
-  if(busy)return;
+   if(appAllButton!=null){appAllButton.setEnabled(canSelect&&!locked);appAllButton.setAlpha(canSelect&&!locked?1f:.36f);}
+   if(appClearButton!=null){appClearButton.setEnabled(n>0&&!locked);appClearButton.setAlpha(n>0&&!locked?1f:.36f);}
+   if(appSaveButton!=null){boolean usable=n>0&&!locked;appSaveButton.setEnabled(usable);appSaveButton.setAlpha(usable?1f:.36f);}
+   if(notify)adapter.notifyDataSetChanged();
+   if(compileStopButton!=null)compileStopButton.setVisibility(compileActive?View.VISIBLE:View.GONE);
+   if(compileActive)updateCompileUi();
+  }
+  static String compileClock(long ms){
+   long s=Math.max(0,ms/1000),h=s/3600,m=(s%3600)/60;
+   return h>0?String.format(Locale.US,"%d:%02d:%02d",h,m,s%60):String.format(Locale.US,"%02d:%02d",m,s%60);
+  }
+  /** Called once a second on the UI thread; never joins the compile call. */
+  void updateCompileUi(){
+   if(!compileActive||isDestroyed())return;
+   long now=android.os.SystemClock.elapsedRealtime();
+   selected.setText("强制编译 "+compilePosition+" / "+compileTotal+" · "+compileClock(now-compileStartedAt));
+   guide.setText((compileStopRequested?"已请求停止后续，等待当前应用完成。":"正在编译："+compileCurrent+" · 当前 "+compileClock(now-compileItemStartedAt)+"。")
+           +"\n已用 "+compileClock(now-compileStartedAt)+"；可切换其它页面，遥测仍可刷新。");
+   if(compileStopButton!=null){
+    compileStopButton.setVisibility(View.VISIBLE);
+    compileStopButton.setEnabled(!compileStopRequested);
+    compileStopButton.setAlpha(compileStopRequested?.55f:1f);
+    compileStopButton.setText(compileStopRequested?"已请求停止，等待当前完成…":"停止后续（当前应用会完成）");
+   }
+  }
+  void requestCompileStop(){
+   if(!compileActive||compileStopRequested)return;
+   compileStopRequested=true;
+   updateCompileUi();
+   toast("当前应用会继续完成，之后不再开始下一个");
+  }
+  void cleanupRunning(){
+   if(busy||compileActive)return;
   if(api==null){connect(true);return;}
   ArrayList<Item> batch=new ArrayList<>();long totalKb=0;
   for(Item i:all)if(i.rss>0&&!i.guard){batch.add(i);totalKb+=i.rss;}
@@ -318,11 +361,11 @@ public class Main extends RefreshActivity {
    add(row,keep,58,35,0,2);
    add(row,txt(api==null?"—":i.rss>0?Math.max(1,i.rss/1024)+" MiB":"未运行",13,SOFT,false),72,34,0,2);
    add(row,button(i.locked?"受保护":i.guard?"已保护":"保护",i.guard?0xffe1f2eb:BG,INK,v->{
-    if(busy)return;
+     if(busy||compileActive)return;
     if(i.locked){toast("关键组件或共享 UID，已保护");return;}
     i.guard=!i.guard;pref.edit().putBoolean(i.p,i.guard).apply();chosen.remove(i.p);filter();
    }),65,35,0,2);
-   row.setOnClickListener(v->{if(busy)return;if(i.guard){toast("该应用已保护");return;}if(!chosen.add(i.p))chosen.remove(i.p);update();});
+    row.setOnClickListener(v->{if(busy||compileActive)return;if(i.guard){toast("该应用已保护");return;}if(!chosen.add(i.p))chosen.remove(i.p);update();});
    row.setOnLongClickListener(v->{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+i.p)));return true;});
    return row;
   }
@@ -386,8 +429,8 @@ public class Main extends RefreshActivity {
    startActivity(i);
   }catch(Exception e){toast("无法打开系统启动管理，请在系统设置中搜索");}
  }
- void confirmKeep(Item i){
-  if(busy)return;
+  void confirmKeep(Item i){
+   if(busy||compileActive)return;
   if(i.locked){toast("关键组件或共享 UID，不调整保活");return;}
   if(api==null){connect(true);return;}
   boolean kept=pref.contains(i.aliveKey());
@@ -408,8 +451,8 @@ public class Main extends RefreshActivity {
   if(kept)d.setNeutralButton("系统启动管理",(x,y)->openStartupManager());
   d.show();
  }
- void confirm(int op){
-  if(busy)return;
+  void confirm(int op){
+   if(busy||compileActive)return;
   if(api==null){connect(true);return;}
   ArrayList<Item> batch=new ArrayList<>();StringBuilder names=new StringBuilder();
   for(Item i:all)if(op==5?(pref.contains(i.key())&&(chosen.isEmpty()||chosen.contains(i.p))):chosen.contains(i.p)&&!i.guard){
@@ -419,8 +462,10 @@ public class Main extends RefreshActivity {
   String[] hints={"","系统只回收允许结束的后台进程，应用可能再次启动。","会中断任务，可能丢失未保存内容、停止通知，重新打开后可恢复运行。","仅删除应用的存储缓存，无法撤销，部分资源需重新下载。不会清除应用数据。","持续限制后台活动，可能导致通知延迟、同步暂停。请检查名单，卸载帧迹前先恢复。","恢复帧迹记录的原后台策略。未勾选时恢复所有记录。"};
   new AlertDialog.Builder(this).setTitle(actions[op]+" · "+batch.size()+" 项").setMessage(hints[op]+"\n"+names).setNegativeButton("取消",null).setPositiveButton("确认执行",(x,y)->runBatch(op,batch)).show();
  }
- void runBatch(int op,ArrayList<Item> batch){
-   if(busy)return;busy=true;update();IBridge remote=api;String title=op==20?"强制编译":actions[op];
+  void runBatch(int op,ArrayList<Item> batch){
+    if(busy||compileActive)return;
+    if(op==20){startCompile(batch);return;}
+    busy=true;update();IBridge remote=api;String title=actions[op];
   worker.execute(()->{
    StringBuilder notes=new StringBuilder();int ok=0;
    for(Item i:batch){
@@ -484,8 +529,54 @@ public class Main extends RefreshActivity {
    String log=android.text.format.DateFormat.format("MM-dd HH:mm",System.currentTimeMillis())+"  "+summary+"\n"+notes+"\n"+pref.getString("log","");
    pref.edit().putString("log",log.substring(0,Math.min(14000,log.length()))).apply();
    runOnUiThread(()->{busy=false;if(!isDestroyed()){report(summary,notes.toString());refresh();}});
-  });
- }
+   });
+  }
+  /** Force-compile owns a separate executor so Main's list/proc refresh stays live. */
+  void startCompile(ArrayList<Item> batch){
+   if(busy||compileActive||batch.isEmpty())return;
+   IBridge remote=api;
+   if(remote==null){toast("请先连接 Shizuku");return;}
+   final ArrayList<Item> picked=new ArrayList<>(batch);
+   compileActive=true;compileStopRequested=false;
+   compilePosition=1;compileTotal=picked.size();compileCurrent=picked.get(0).name;
+   compileStartedAt=compileItemStartedAt=android.os.SystemClock.elapsedRealtime();
+   update();
+   compileUi.removeCallbacks(compileTicker);compileUi.post(compileTicker);
+   compileWorker.execute(()->runCompileBatch(remote,picked));
+  }
+  private void runCompileBatch(IBridge remote,ArrayList<Item> batch){
+   StringBuilder notes=new StringBuilder();int ok=0,completed=0;
+   for(int index=0;index<batch.size();index++){
+    if(compileStopRequested)break;
+    Item i=batch.get(index);
+    compilePosition=index+1;compileCurrent=i.name;
+    compileItemStartedAt=android.os.SystemClock.elapsedRealtime();
+    String result;
+    try{
+     result=remote.call(20,i.p,i.uid);
+     if(result==null)result="系统未确认编译结果";
+    }catch(Exception e){result="连接异常，请核查";}
+    completed++;
+    if("OK".equals(result))ok++;
+    notes.append(i.name).append(" · ").append("OK".equals(result)?"已编译":result).append("\n");
+   }
+   int skipped=batch.size()-completed;
+   boolean stopped=compileStopRequested&&skipped>0;
+   if(stopped)notes.append("\n已停止后续：其余 ").append(skipped).append(" 个应用未执行；停止时正在编译的应用已等待系统返回。\n");
+   String summary="强制编译   "+ok+" / "+batch.size()+" 已编译"+(stopped?"（已停止后续）":"");
+   SharedPreferences rulePref=getApplicationContext().getSharedPreferences("rules",0);
+   String log=android.text.format.DateFormat.format("MM-dd HH:mm",System.currentTimeMillis())+"  "+summary+"\n"+notes+"\n"+rulePref.getString("log","");
+   rulePref.edit().putString("log",log.substring(0,Math.min(14000,log.length()))).apply();
+   compileActive=false;compileStopRequested=false;compileCurrent="";
+   compileUi.removeCallbacks(compileTicker);
+   final String resultSummary=summary,resultNotes=notes.toString();
+   compileUi.post(()->{
+    Main current=ui;
+    if(current==null||current.isDestroyed())return;
+    current.update();
+    if(!current.isFinishing()){current.report(resultSummary,resultNotes);current.refresh();}
+   });
+  }
 
   FrameLayout pages;
   LinearLayout keepPage;
@@ -496,7 +587,7 @@ public class Main extends RefreshActivity {
   TextView keepCount;
  ScrollView scenes;
  LinearLayout taskPage,sceneRoot;
- int page;boolean live,probing;
+  int page;boolean live;
  FrameLayout tabHost;View pagePill,monitorPill;ValueAnimator pillAnim;int pillIndex=-1,pillL,pillT,pillW,pillH;
  int tabIndexForPage(int p){
   int target=p==0?0:p==1?1:p==2?2:p==3?3:p==5?5:(p==6||p==7)?6:-1;
@@ -560,7 +651,7 @@ public class Main extends RefreshActivity {
 
   TextView floatButton,guide;
   boolean appSortByName;
-  TextView appSortButton,appAllButton,appClearButton,appSaveButton,appCleanButton;
+  TextView appSortButton,appAllButton,appClearButton,appSaveButton,appCleanButton,compileStopButton;
   final ArrayList<View> appActionViews=new ArrayList<>();
   final ArrayList<Integer> appActionOps=new ArrayList<>();
  boolean waitingOverlay;
@@ -608,6 +699,9 @@ public class Main extends RefreshActivity {
   add(summary,guide=txt("勾选应用后，再选择要做的操作。",13,0xffc2e6da,false),-1,-2,0,2);
   appCleanButton=button("一键清理运行中应用",0xffffaa63,0xff143b33,v->cleanupRunning());
   add(summary,appCleanButton,-1,42,0,5);
+  compileStopButton=button("停止后续（当前应用会完成）",0xffffd4a8,0xff552c16,v->requestCompileStop());
+  add(summary,compileStopButton,-1,42,0,5);
+  compileStopButton.setVisibility(View.GONE);
   add(side,summary,-1,-2,0,5);
   String[] notes={"","回收闲置进程，应用可以再次启动","停止整个应用，可能中断任务","腾出存储空间，不会增加运行内存","持续减少后台活动，通知可能延迟","撤销帧迹保存的后台限制"};
   String[] glyphs={"释","限","清","停","复"};
@@ -629,14 +723,6 @@ public class Main extends RefreshActivity {
   add(side,button("操作说明与恢复方法",BG,SOFT,v->help()),-1,42,0,3);
  }
 
- void trace(){
-  if(api==null){connect(true);return;}probing=true;
-  worker.execute(()->{
-   String result="本次没有变频事件，请重试";
-   try{String[] a=api.call(11,"",0).split(" ");if(a.length==3&&!a[0].equals("0"))result="GPU 最近 "+Long.parseLong(a[1])/1000+" MHz   ·   峰值 "+Long.parseLong(a[2])/1000+" MHz   ·   "+a[0]+" 次   "+android.text.format.DateFormat.format("HH:mm:ss",System.currentTimeMillis());else if(a.length!=3)result="设备未返回频率数据";}catch(Exception ignored){}
-   String message=result;runOnUiThread(()->{probing=false;board.clock=message.startsWith("GPU 最近 ")?message.substring(7).split("   ")[0]+"   ·   "+message.substring(message.length()-8):"未捕获变频，点按重试";board.invalidate();});
-  });
- }
  String fmt(String f,double x){return String.format(Locale.US,f,x);}
  protected void onPause(){live=false;pager.stop();pages.removeCallbacks(warm);procHandler.removeCallbacks(procTick);if(lab!=null)lab.pauseBatteryLive();super.onPause();}
 
@@ -866,7 +952,7 @@ public class Main extends RefreshActivity {
    if(!i.guard){
     b.append("\n强停整组会结束该应用及其服务，可能丢失未保存内容、中断通知；不会结束系统父进程或其他应用。");
     d.setPositiveButton("强停整组",(dlg,w)->{
-     if(busy||i.guard)return;
+      if(busy||compileActive||i.guard)return;
      new AlertDialog.Builder(this).setTitle("强停 "+i.name+"？").setMessage("操作对象为整个应用 "+i.p+"，包括快照后新建的应用进程。通知可能暂时停止。").setNegativeButton("取消",null).setPositiveButton("确认强停",(z,j)->runBatch(2,new ArrayList<>(Collections.singletonList(i)))).show();
     });
    }else b.append("\n应用已保护，不会参与批量操作；可在应用页中调整保护状态。");

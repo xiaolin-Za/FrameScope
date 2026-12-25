@@ -10,7 +10,7 @@ import android.widget.*;
 final class PhoneOverview extends ScrollView {
  final Main a;final Board b;final Handler ui=new Handler(Looper.getMainLooper());
  final TextView cpuBig,cpuTemp,gpuLoad,gpuTemp,memFree,memTotal,memUse,swapUse;
- final TextView clock,batt,btemp,power,storage;
+  final TextView batt,btemp,power,storage;
  final TextView renderer;
  final TextView[] corePct=new TextView[8],coreFreq=new TextView[8],procName=new TextView[5],procPct=new TextView[5];
  final Meter[] coreMeter=new Meter[8];final Meter gpuMeter,memMeter,swapMeter;final LinearLayout procRows;final TextView procEmpty;
@@ -72,15 +72,12 @@ final class PhoneOverview extends ScrollView {
   root.addView(mem,new LinearLayout.LayoutParams(-1,-2));
   // GPU card.
   LinearLayout gpu=card(0xffffe8da,22,16,13);marginTop(gpu,10);
-  LinearLayout gh=row();gh.addView(label("图形处理器",18,0xff1d3534,true),new LinearLayout.LayoutParams(0,-2,1));
-  TextView probe=label("采样频率 ›",12,0xffb64b2d,true);gh.addView(probe);gpu.addView(gh);gap(gpu,3);
+   LinearLayout gh=row();gh.addView(label("图形处理器",18,0xff1d3534,true),new LinearLayout.LayoutParams(0,-2,1));gpu.addView(gh);gap(gpu,3);
   renderer=label(b.renderer,12,0xff795944,false);renderer.setSingleLine(true);renderer.setEllipsize(android.text.TextUtils.TruncateAt.END);gpu.addView(renderer);gap(gpu,5);
   LinearLayout gs=row();LinearLayout gl=col();gpuLoad=label("—",27,0xff1d3534,true);gl.addView(gpuLoad);gl.addView(label("GPU 负载",11,0xff795944,false));
   LinearLayout gt=col();gpuTemp=label("—",27,0xff1d3534,true);gt.addView(gpuTemp);gt.addView(label("最高温度",11,0xff795944,false));
   gs.addView(gl,new LinearLayout.LayoutParams(0,-2,1));gs.addView(gt,new LinearLayout.LayoutParams(0,-2,1));gpu.addView(gs);
   gpuMeter=new Meter(context,0x33a55430);LinearLayout.LayoutParams gm=new LinearLayout.LayoutParams(-1,dp(6));gm.topMargin=dp(6);gm.bottomMargin=dp(7);gpu.addView(gpuMeter,gm);
-  LinearLayout gf=row();gf.addView(label("最近频率",12,0xff795944,false),new LinearLayout.LayoutParams(0,-2,1));clock=label("尚未采样",12,0xffb64b2d,true);gf.addView(clock);gpu.addView(gf);
-  gpu.setOnClickListener(v->{if(!a.probing){b.clock="采样中…";if(a.api==null)a.connect(true);else a.trace();}});
   root.addView(gpu,new LinearLayout.LayoutParams(-1,-2));
   // Battery/device card.
   LinearLayout dev=card(0xfffdfefb,22,16,13);marginTop(dev,10);
@@ -102,7 +99,7 @@ final class PhoneOverview extends ScrollView {
   memFree.setText(b.total>0?b.fmt("%.2f GiB",b.free/1048576.):"—");memTotal.setText("共 "+b.fmt("%.2f GiB",b.total/1048576.));
   memUse.setText(b.percent(b.total>0?1-b.free*1f/b.total:0));memMeter.setFraction(b.total>0?Math.max(0,Math.min(1,1-b.free*1f/b.total)):0,0xff00776b);
   swapUse.setText(String.format(java.util.Locale.US,"%.2f / %.1f GiB",(b.swap-b.sfree)/1048576.,b.swap/1048576.));swapMeter.setFraction(b.swap>0?Math.max(0,Math.min(1,1-b.sfree*1f/b.swap)):0,0xff9998c9);
-  renderer.setText(b.renderer);float gl=b.gpu>=0?b.gpu*100f:-1;gpuLoad.setText(b.percent(b.gpu));gpuLoad.setTextColor(SignalColors.loadOnLight(gl));gpuMeter.setFraction(Float.isFinite(b.gpu)?b.gpu:0,SignalColors.loadOnLight(gl));gpuTemp.setText(b.gt<0?"—":b.fmt("%.1f°C",b.gt));clock.setText(b.clock);
+   renderer.setText(b.renderer);float gl=b.gpu>=0?b.gpu*100f:-1;gpuLoad.setText(b.percent(b.gpu));gpuLoad.setTextColor(SignalColors.loadOnLight(gl));gpuMeter.setFraction(Float.isFinite(b.gpu)?b.gpu:0,SignalColors.loadOnLight(gl));gpuTemp.setText(b.gt<0?"—":b.fmt("%.1f°C",b.gt));
   batt.setText(b.batt);btemp.setText(b.btemp);btemp.setTextColor(SignalColors.batteryTemperatureOnLight(b.btempC));power.setText(b.power);storage.setText(b.fmt("%.1f GiB",new android.os.StatFs(a.getFilesDir().getPath()).getAvailableBytes()/1073741824.)+" · "+b.uptime);
  }
  @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(!started){started=true;ui.post(refresh);}}

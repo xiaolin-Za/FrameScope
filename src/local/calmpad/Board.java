@@ -17,10 +17,10 @@ final class Board extends View{
  long total,free,swap,sfree,cached,rawFree,when,gpuAt;
  Map<Integer,Double> times=new HashMap<>();
  String[] names=new String[5];double[] pct=new double[5];
- String batt="—",power="—",btemp="—",uptime="",clock="点按采样";
+  String batt="—",power="—",btemp="—",uptime="";
  String renderer="GPU",driver="";
  boolean running;float sx,sy;
- Board(Main context){super(context);a=context;setClickable(true);setContentDescription("设备概览，点内存管理应用，点 GPU 采样，点处理器查看进程");ChartMotion.register(this);
+  Board(Main context){super(context);a=context;setClickable(true);setContentDescription("设备概览，点内存管理应用，点处理器查看进程");ChartMotion.register(this);
   new Thread(()->{
    android.opengl.EGLDisplay display=android.opengl.EGL14.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY);
    try{
@@ -190,8 +190,7 @@ final class Board extends View{
   right(fmt("%.2f",(swap-sfree)/1048576.)+fmt(" / %.1f GiB",swap/1048576.),1160,185,14,ink);meter(791,201,369,sw,0xff9998c9);
  }
  void graphics(){
-  box(765,257,1187,481,25,0xffffe8da);strong("图形处理器",791,291,19,ink);
-  box(1051,275,1163,308,17,0xfffffaf6);mid(!a.probing?"采样频率  ›":"采样中…",1107,291,14,coral,true);
+   box(765,257,1187,443,25,0xffffe8da);strong("图形处理器",791,291,19,ink);
   l(renderer,791,321,14,0xff795944);
   float load=gpu>=0&&Float.isFinite(gpu)?gpu:Float.NaN;int loadColor=SignalColors.loadOnLight(load*100f);
   strong(percent(gpu),790,366,32,loadColor);strong(gt<0?"—":fmt("%.1f°C",gt),991,366,32,ink);
@@ -199,7 +198,6 @@ final class Board extends View{
   l("GPU 负载"+(gpu>=0&&age>1?" · "+age+" 秒前":""),791,397,14,0xff795944);l("最高温度",991,397,14,0xff795944);
   box(791,416,1161,423,3,0x33a55430);
   if(Float.isFinite(load)&&load>0)box(791,416,791+370*Math.min(1,load),423,3,loadColor);
-  l("最近频率",791,450,14,0xff795944);right(clock.equals("点按采样")?"尚未采样":clock,1160,450,15,coral);
  }
  void device(){
   box(765,497,1187,696,25,snow);
@@ -236,7 +234,6 @@ final class Board extends View{
   if(tall?y<705:x<758){a.go(2);}
   else if(tall?y>1015:y>490)a.go(5);
   else if(tall?x<378:y<250)a.go(1);
-  else if(!a.probing){clock="采样中…";invalidate();a.trace();}
-  return true;
+   return true;
  }
 }
