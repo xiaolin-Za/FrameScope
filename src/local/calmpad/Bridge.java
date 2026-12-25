@@ -213,7 +213,7 @@ public final class Bridge extends IBridge.Stub {
     exec("cmd","power","set-fixed-performance-mode-enabled",pkg);
     return "OK";
    }
-   if(action==28)return networkUidBytes();if(action==13)return deviceSnapshot();if(action==12)return frames(); if(action==11)return Frequency.trace();if(action==9)return exec("ps","-A","-o","UID,PID,PPID,RSS,STAT,TIME+,NAME"); if(action==8)return sample(); if(action==10)return exec("dumpsys","thermalservice"); if(action==0)return exec("ps","-A","-o","UID,RSS")+"\n#\n"+exec("cmd","appops","query-op","--user","0",OP,"ignore");
+   if(action==28)return networkUidBytes();if(action==13)return deviceSnapshot();if(action==12)return frames();if(action==9)return exec("ps","-A","-o","UID,PID,PPID,RSS,STAT,TIME+,NAME"); if(action==8)return sample(); if(action==10)return exec("dumpsys","thermalservice"); if(action==0)return exec("ps","-A","-o","UID,RSS")+"\n#\n"+exec("cmd","appops","query-op","--user","0",OP,"ignore");
    if(uid<10000||uid>19999||!pkg.matches("[a-zA-Z][a-zA-Z0-9_.]+")||pkg.equals("local.calmpad")||pkg.equals("moe.shizuku.privileged.api"))return "受保护";
     String list=exec("pm","list","packages","-3","-U","--user","0","--uid",String.valueOf(uid));
     if(!list.equals("package:"+pkg+" uid:"+uid))return "包名变化或共享 UID";

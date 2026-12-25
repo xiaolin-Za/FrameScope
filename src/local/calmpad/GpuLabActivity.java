@@ -103,10 +103,10 @@ public class GpuLabActivity extends RefreshActivity {
     private static final String[] HW_TITLES = {
             "GPU 温度", "CPU 温度", "GPU 负载", "CPU 负载", "CPU 最高频", "可用内存",
             "电池净放电", "电池净充入", "电池电量", "电池温度", "电池电压", "电池电流",
-            "屏幕刷新率", "GPU 频率（点按采样）"
+            "屏幕刷新率"
     };
-    private static final int HW_METRIC_COUNT = 14;
-    private static final long DEFAULT_HW_MASK = 0xffL | (1L << 13);
+    private static final int HW_METRIC_COUNT = 13;
+    private static final long DEFAULT_HW_MASK = 0xffL;
     private static final int CURVE_COUNT = 8;
     private static final long DEFAULT_CURVE_MASK = (1L << 0) | (1L << 1);
     private static final String[] CURVE_TITLES = {
@@ -198,10 +198,6 @@ public class GpuLabActivity extends RefreshActivity {
     private long hwMask = DEFAULT_HW_MASK;
     private long curveMask = DEFAULT_CURVE_MASK;
     private int hwRefreshMs = 1000;
-    private boolean gpuFreqSampling;
-    private double gpuFreqLastMhz = Double.NaN;
-    private double gpuFreqPeakMhz = Double.NaN;
-    private int gpuFreqEvents;
 
     private IgniteDial dial;
     private TextView heroNumber;
@@ -1401,11 +1397,6 @@ public class GpuLabActivity extends RefreshActivity {
     private void loadHardwarePrefs() {
         long valid = (1L << HW_TITLES.length) - 1L;
         long stored = prefs.getLong("hw_fields", DEFAULT_HW_MASK);
-        if (!prefs.getBoolean("gpu_freq_default_migrated", false)) {
-            if (prefs.contains("hw_fields") && stored == 0xffL) stored |= 1L << 13;
-            prefs.edit().putLong("hw_fields", stored)
-                    .putBoolean("gpu_freq_default_migrated", true).apply();
-        }
         hwMask = stored & valid;
         long curvesValid = (1L << CURVE_COUNT) - 1L;
         curveMask = prefs.getLong("hw_curves", DEFAULT_CURVE_MASK) & curvesValid;
@@ -1493,78 +1484,6 @@ public class GpuLabActivity extends RefreshActivity {
         if (telemetryRunning) ui.post(telemetryTick);
     }
 
-    private void sampleGpuFrequency() {
-        if (busy) {
-            Toast.makeText(this, "测试进行中，请等烤机结束后再采样 GPU 频率",
-                    Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (gpuFreqSampling) return;
-        final IBridge api = bridge;
-        if (api == null) {
-            Toast.makeText(this, "需要从帧迹连接 Shizuku 后进入算力测试",
-                    Toast.LENGTH_SHORT).show();
-            return;
-        }
-        gpuFreqSampling = true;
-        updateHardwareValues(latest);
-        Toast.makeText(this, "正在运行约 3 秒 GPU 短负载并采样频率…",
-                Toast.LENGTH_SHORT).show();
-        final Future<?> pulse = engineExec.submit(() -> {
-            try {
-                engine.runStress(GpuEngine.DEFAULT_MODE, 3000L, null, new AtomicBoolean(false));
-            } catch (Throwable ignored) {
-            }
-        });
-        freqExec.execute(() -> {
-            String response = null;
-            try {
-                response = api.call(11, "", 0);
-            } catch (Throwable ignored) {
-            }
-            try {
-                pulse.get(6, TimeUnit.SECONDS);
-            } catch (Throwable ignored) {
-            }
-            final String value = response;
-            ui.post(() -> {
-                if (destroyed) return;
-                gpuFreqSampling = false;
-                boolean ok = false;
-                double last = Double.NaN;
-                double peak = Double.NaN;
-                long events = 0;
-                if (value != null) {
-                    String[] parts = value.trim().split("\\s+");
-                    try {
-                        if (parts.length == 3) {
-                            events = Long.parseLong(parts[0]);
-                            last = Long.parseLong(parts[1]) / 1000.0;
-                            peak = Long.parseLong(parts[2]) / 1000.0;
-                            ok = events > 0 && Double.isFinite(last) && Double.isFinite(peak)
-                                    && last > 0 && peak > 0;
-                        }
-                    } catch (Exception ignored) {
-                    }
-                }
-                if (ok) {
-                    gpuFreqLastMhz = last;
-                    gpuFreqPeakMhz = peak;
-                    gpuFreqEvents = (int) Math.min(Integer.MAX_VALUE, events);
-                    updateHardwareValues(latest);
-                    Toast.makeText(this, String.format(Locale.US,
-                                    "GPU 最近 %.0f MHz · 峰值 %.0f MHz · %d 次变频事件",
-                                    last, peak, events), Toast.LENGTH_LONG).show();
-                } else {
-                    updateHardwareValues(latest);
-                    Toast.makeText(this,
-                            "本次没有捕捉到 GPU 变频事件。可保持页面滚动重试，空闲时可能没有事件。",
-                            Toast.LENGTH_LONG).show();
-                }
-            });
-        });
-    }
-
     private void updateRefreshButton() {
         if (refreshButton == null) return;
         String label = hwRefreshMs == 500 ? "0.5 秒 · 高频"
@@ -1613,7 +1532,10 @@ public class GpuLabActivity extends RefreshActivity {
         for (int id = 0; id < HW_METRIC_COUNT; id++) {
             if ((hwMask & (1L << id)) == 0) continue;
             TextView value = text("—", 21, hwTextColor(id), true);
-            if (id == 13) value.setTextSize(13.5f);
+            if (id == 13) {
+                value.setTextSize(13f);
+                value.setLineSpacing(dp(1), 1f);
+            }
             hwValues[id] = value;
             if (pending < 0) {
                 pending = id;
@@ -1631,12 +1553,10 @@ public class GpuLabActivity extends RefreshActivity {
         LinearLayout row = rowBox();
         row.setGravity(Gravity.TOP);
         LinearLayout firstTile = metricTile(HW_TITLES[first], hwValues[first], hwBackground(first));
-        if (first == 13) firstTile.setOnClickListener(v -> sampleGpuFrequency());
         add(row, firstTile, 0, -2, 1);
         if (second >= 0) {
             LinearLayout secondTile = metricTile(HW_TITLES[second], hwValues[second],
                     hwBackground(second));
-            if (second == 13) secondTile.setOnClickListener(v -> sampleGpuFrequency());
             addM(row, secondTile, 0, -2, 1, 8, 0, 0, 0);
         } else {
             addM(row, new View(this), 0, 1, 1, 8, 0, 0, 0);
@@ -1699,12 +1619,6 @@ public class GpuLabActivity extends RefreshActivity {
                 case 12:
                     value = t.refreshHz > 0
                             ? String.format(Locale.US, "%.0f Hz", t.refreshHz) : "—";
-                    break;
-                case 13:
-                    value = gpuFreqSampling ? "采样中…"
-                            : Double.isFinite(gpuFreqLastMhz)
-                            ? String.format(Locale.US, "%.0f / %.0f MHz",
-                            gpuFreqLastMhz, gpuFreqPeakMhz) : "点按采样";
                     break;
                 default:
                     value = "—";
@@ -2072,10 +1986,6 @@ public class GpuLabActivity extends RefreshActivity {
 
     private void startQuick() {
         if (busy || !ready) return;
-        if (gpuFreqSampling) {
-            Toast.makeText(this, "正在采样 GPU 频率，请稍候再开始", Toast.LENGTH_SHORT).show();
-            return;
-        }
         if (perfReleasing) {
             Toast.makeText(this, "正在恢复上次性能设置，请稍候再开始", Toast.LENGTH_SHORT).show();
             return;
@@ -2258,10 +2168,6 @@ public class GpuLabActivity extends RefreshActivity {
         if (busy || !ready) return;
         final int wantedMode = stressMode;
         final boolean gpuWanted = wantedMode != MODE_CPU, cpuWanted = wantedMode != MODE_GPU;
-        if (gpuWanted && gpuFreqSampling) {
-            Toast.makeText(this, "正在采样 GPU 频率，请稍候再开始", Toast.LENGTH_SHORT).show();
-            return;
-        }
         if (perfReleasing) {
             Toast.makeText(this, "正在恢复上次性能设置，请稍候再开始", Toast.LENGTH_SHORT).show();
             return;

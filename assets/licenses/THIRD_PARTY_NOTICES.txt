@@ -1,6 +1,6 @@
 # Third-Party Notices / 第三方软件声明
 
-FrameScope（帧迹）4.7.4 的 APK 包含以下第三方软件。除此之外，APK 内其余代码为本项目编写；Android、Java、OpenGL ES、Vulkan 等系统平台接口不是随包分发的第三方源码。
+FrameScope（帧迹）4.7.5 的 APK 包含以下第三方软件。除此之外，APK 内其余代码为本项目编写；Android、Java、OpenGL ES、Vulkan 等系统平台接口不是随包分发的第三方源码。
 
 ## Shizuku API
 
