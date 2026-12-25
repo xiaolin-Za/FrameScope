@@ -115,7 +115,7 @@ public class GpuLabActivity extends RefreshActivity {
     };
     private static final String[] CURVE_SERIES_A = {"GPU", "净放电", "核心0–7 各一条", "GPU", "可用", "电池", "电量", "电流"};
     private static final String[] CURVE_SERIES_B = {"CPU", "净充入", "", "CPU", "", "", "", ""};
-    private static final String[] CURVE_UNITS = {"°C", "W", "MHz", "%", "GiB", "°C", "%", "mA"};
+    private static final String[] CURVE_UNITS = {"°C", "W", "MHz", "%", "GB", "°C", "%", "mA"};
     private static final int[] CURVE_DECIMALS = {1, 1, 0, 0, 2, 1, 0, 0};
     private static final int[] CURVE_COLOR_A = {
             ORANGE, 0xffffa15c, 0xffb9bbff, 0xffffd166,
@@ -809,7 +809,7 @@ public class GpuLabActivity extends RefreshActivity {
                 0xffe9e8f7, 0xff665fbf, "GFLOPS", "等待测试");
         quickRows[3] = quickRow("04", "INT32 整数吞吐", "uvec4 独立乘加 · 每轮 68.7 GOP",
                 0xffffefc9, 0xff956b12, "GOPS", "等待测试");
-        quickRows[4] = quickRow("05", "内存带宽", "64 MiB 双缓冲拷贝 · 读写合计 128 MiB / 轮",
+        quickRows[4] = quickRow("05", "内存带宽", "64 MB 双缓冲拷贝 · 读写合计 128 MB / 轮",
                 0xffe5edf8, BLUE, "GB/s", "等待测试");
         for (int i = 0; i < quickRows.length; i++) {
             if (i > 0) {
@@ -1592,7 +1592,7 @@ public class GpuLabActivity extends RefreshActivity {
                     break;
                 case 5:
                     value = t.memAvailGiB >= 0
-                            ? String.format(Locale.US, "%.2f GiB", t.memAvailGiB) : "—";
+                            ? String.format(Locale.US, "%.2f GB", t.memAvailGiB) : "—";
                     break;
                 case 6:
                     value = Double.isFinite(t.dischargeW) ? power(t.dischargeW) : "—";
@@ -2737,7 +2737,7 @@ public class GpuLabActivity extends RefreshActivity {
         curveLegendB[3].setText("CPU " + percent(t.cpuLoad));
         curveLegendA[4].setText("可用 "
                 + (t.memAvailGiB >= 0
-                ? String.format(Locale.US, "%.2f GiB", t.memAvailGiB) : "—"));
+                ? String.format(Locale.US, "%.2f GB", t.memAvailGiB) : "—"));
         curveLegendA[5].setText("电池 " + temp(t.batteryTemp));
         curveLegendA[6].setText("电量 "
                 + (t.batteryPct >= 0 ? String.format(Locale.US, "%.0f%%", t.batteryPct) : "—"));

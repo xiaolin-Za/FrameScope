@@ -373,19 +373,19 @@ public final class RemoteHostActivity extends RefreshActivity {
         metricValues[2].setText(num(s.cpuPct, 1) + "%");
         metricValues[3].setText(num(s.gpuPct, 1) + "%");
         metricValues[4].setText(num(s.powerW, 2) + " W");
-        metricValues[5].setText(num(s.availableGiB, 2) + " GiB");
+        metricValues[5].setText(num(s.availableGiB, 2) + " GB");
         metricValues[6].setText(num(s.cpuTempC, 1) + " °C");
         metricValues[7].setText(num(s.gpuTempC, 1) + " °C");
         metricValues[8].setText(num(s.batteryTempC, 1) + " °C");
         metricValues[9].setText(num(s.batteryPct, 0) + "%");
         metricValues[10].setText(num(s.maxCpuMHz, 0) + " MHz");
         metricValues[11].setText(String.valueOf(s.frames));
-        metricValues[12].setText(num(s.appRssMiB, 1) + " MiB");
+        metricValues[12].setText(num(s.appRssMiB, 1) + " MB");
         metricValues[13].setText(String.valueOf(s.backgroundProcesses));
         String powerState = s.powerState == null || s.powerState.isEmpty() ? "电源状态未知" : s.powerState;
         String top = s.backgroundTop == null || s.backgroundTop.isEmpty() ? "—" : s.backgroundTop;
         contextSummary.setText("当前状态 · " + powerState + "   ·   前台 " + (s.app.isEmpty() ? "—" : s.app)
-                + "   RSS " + num(s.appRssMiB, 1) + " MiB   ·   后台 " + s.backgroundProcesses
+                + "   RSS " + num(s.appRssMiB, 1) + " MB   ·   后台 " + s.backgroundProcesses
                 + " 个应用进程\n后台占用前列：" + top);
         fpsChart.addValues((float) s.fps, (float) s.low1Fps);
         frameChart.addValues((float) s.frameMs, (float) s.p95Ms, (float) s.p99Ms);
@@ -456,7 +456,7 @@ public final class RemoteHostActivity extends RefreshActivity {
     private String csv() {
         synchronized (samplesLock) {
             StringBuilder b = new StringBuilder();
-            b.append("elapsed_ms,epoch_ms,app,layer,fps,frame_avg_ms,frame_p95_ms,frame_p99_ms,low1_fps,frame_jitter_ms,frames,cpu_pct,gpu_pct,available_GiB,cpu_C,gpu_C,battery_C,battery_pct,max_cpu_MHz,power_W,app_rss_MiB,background_processes,background_top,power_state\r\n");
+            b.append("elapsed_ms,epoch_ms,app,layer,fps,frame_avg_ms,frame_p95_ms,frame_p99_ms,low1_fps,frame_jitter_ms,frames,cpu_pct,gpu_pct,available_GB,cpu_C,gpu_C,battery_C,battery_pct,max_cpu_MHz,power_W,app_rss_MB,background_processes,background_top,power_state\r\n");
             for (RemoteWire.Sample s : samples) {
                 b.append(s.elapsedMs).append(',').append(s.epochMs).append(',').append(csvText(s.app)).append(',')
                         .append(csvText(s.layer)).append(',').append(csvNum(s.fps)).append(',').append(csvNum(s.frameMs))

@@ -6,9 +6,9 @@ import java.util.*;
 import java.io.*;
 final class Sample {
  static final String[] titles={"帧率","CPU 负载","GPU 负载","可用内存","核心 0–5","核心 6–7","CPU 温度","GPU 温度","电池温度","电池功率","电量","刷新率","平均帧时","外接电源","交换占用","核心 0","核心 1","核心 2","核心 3","核心 4","核心 5","核心 6","核心 7","核心 0 负载","核心 1 负载","核心 2 负载","核心 3 负载","核心 4 负载","核心 5 负载","核心 6 负载","核心 7 负载","电压","电流","机身温度","DDR 温度"};
- static final String[] units={"FPS","%","%","GiB","MHz","MHz","°C","°C","°C","W","%","Hz","ms","","GiB","MHz","MHz","MHz","MHz","MHz","MHz","MHz","MHz","%","%","%","%","%","%","%","%","V","mA","°C","°C"};
+ static final String[] units={"FPS","%","%","GB","MHz","MHz","°C","°C","°C","W","%","Hz","ms","","GB","MHz","MHz","MHz","MHz","MHz","MHz","MHz","MHz","%","%","%","%","%","%","%","%","V","mA","°C","°C"};
  static final int DEFAULT=(1<<0)|(1<<1)|(1<<2)|(1<<3)|(1<<4)|(1<<5)|(1<<7)|(1<<11);
- static final String columns="elapsed_ms,app,fps,cpu_pct,gpu_pct,available_GiB,cluster0_MHz,cluster6_MHz,cpu_C,gpu_C,battery_C,battery_W,battery_pct,display_Hz,mean_frame_ms,plugged,swap_GiB,core0_MHz,core1_MHz,core2_MHz,core3_MHz,core4_MHz,core5_MHz,core6_MHz,core7_MHz,core0_pct,core1_pct,core2_pct,core3_pct,core4_pct,core5_pct,core6_pct,core7_pct,voltage_V,current_mA,skin_C,ddr_C";
+ static final String columns="elapsed_ms,app,fps,cpu_pct,gpu_pct,available_GB,cluster0_MHz,cluster6_MHz,cpu_C,gpu_C,battery_C,battery_W,battery_pct,display_Hz,mean_frame_ms,plugged,swap_GB,core0_MHz,core1_MHz,core2_MHz,core3_MHz,core4_MHz,core5_MHz,core6_MHz,core7_MHz,core0_pct,core1_pct,core2_pct,core3_pct,core4_pct,core5_pct,core6_pct,core7_pct,voltage_V,current_mA,skin_C,ddr_C";
  static int interval(SharedPreferences p,int def){return p.getInt("interval",0)>0?p.getInt("interval",0):def;}
  static String fmt(double n,int digits){return Double.isFinite(n)?String.format(Locale.US,"%."+digits+"f",n):"—";}
  static String value(int i,float v){if(i==9&&Float.isFinite(v)&&Math.abs(v)<0.005f)return "<0.01W";return !Float.isFinite(v)?"—":i==13?(v>0?"已接入":"未接入"):fmt(v,i==3||i==9||i==14||i==31?2:i==0||i==12||i>=6&&i<=8||i>=33?1:0)+units[i];}

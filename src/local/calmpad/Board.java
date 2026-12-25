@@ -182,12 +182,12 @@ final class Board extends View{
  }
  void memoryPanel(){
   box(765,6,1187,241,25,snow);strong("可用内存",791,39,19,ink);right("管理应用  ›",1160,39,15,green);
-  strong(total>0?fmt("%.2f GiB",free/1048576.):"—",789,88,36,ink);
-  right(fmt("共 %.2f GiB",total/1048576.),1160,91,14,sub);
+  strong(total>0?fmt("%.2f GB",free/1048576.):"—",789,88,36,ink);
+  right(fmt("共 %.2f GB",total/1048576.),1160,91,14,sub);
   float used=total>0?1-free*1f/total:0;float sw=swap>0?1-sfree*1f/swap:0;
   l("物理内存已用",791,131,14,sub);right(percent(used),1160,131,14,ink);
   meter(791,148,369,used,green);l("交换空间已用",791,185,14,sub);
-  right(fmt("%.2f",(swap-sfree)/1048576.)+fmt(" / %.1f GiB",swap/1048576.),1160,185,14,ink);meter(791,201,369,sw,0xff9998c9);
+  right(fmt("%.2f",(swap-sfree)/1048576.)+fmt(" / %.1f GB",swap/1048576.),1160,185,14,ink);meter(791,201,369,sw,0xff9998c9);
  }
  void graphics(){
    box(765,257,1187,443,25,0xffffe8da);strong("图形处理器",791,291,19,ink);
@@ -207,7 +207,7 @@ final class Board extends View{
    right(batt,1160-tempWidth-20,568,15,ink);
    right(btemp,1160,568,15,SignalColors.batteryTemperatureOnLight(btempC));
    l("充放功率",791,601,14,sub);right(power,1160,601,15,ink);
-  l(Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE,791,634,14,sub);right(fmt("可用存储  %.1f GiB",new android.os.StatFs(a.getFilesDir().getPath()).getAvailableBytes()/1073741824.),1160,634,14,ink);
+  l(Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE,791,634,14,sub);right(fmt("可用存储  %.1f GB",new android.os.StatFs(a.getFilesDir().getPath()).getAvailableBytes()/1073741824.),1160,634,14,ink);
   l("开机时长",791,667,14,sub);right(uptime,1160,667,15,ink);
  }
  boolean tall;

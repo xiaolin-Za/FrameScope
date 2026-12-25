@@ -96,11 +96,11 @@ final class PhoneOverview extends ScrollView {
   for(int j=0;j<8;j++){float v=b.filled>0?b.loads[j+1][9]:Float.NaN;int color=SignalColors.loadOnDark(v*100f);corePct[j].setText(b.filled>0?b.percent(v):"—");corePct[j].setTextColor(color);coreMeter[j].setFraction(Float.isFinite(v)?v:0,color);coreFreq[j].setText(b.f[j][0]>0?b.f[j][0]+" MHz":"—");}
   boolean has=b.names[0]!=null;procEmpty.setVisibility(has?GONE:VISIBLE);procRows.setVisibility(has?VISIBLE:GONE);
   for(int j=0;j<5;j++){procName[j].setText(has?b.names[j]:"");procPct[j].setText(has?String.format(java.util.Locale.US,"%.1f%%",b.pct[j]):"");}
-  memFree.setText(b.total>0?b.fmt("%.2f GiB",b.free/1048576.):"—");memTotal.setText("共 "+b.fmt("%.2f GiB",b.total/1048576.));
+  memFree.setText(b.total>0?b.fmt("%.2f GB",b.free/1048576.):"—");memTotal.setText("共 "+b.fmt("%.2f GB",b.total/1048576.));
   memUse.setText(b.percent(b.total>0?1-b.free*1f/b.total:0));memMeter.setFraction(b.total>0?Math.max(0,Math.min(1,1-b.free*1f/b.total)):0,0xff00776b);
-  swapUse.setText(String.format(java.util.Locale.US,"%.2f / %.1f GiB",(b.swap-b.sfree)/1048576.,b.swap/1048576.));swapMeter.setFraction(b.swap>0?Math.max(0,Math.min(1,1-b.sfree*1f/b.swap)):0,0xff9998c9);
+  swapUse.setText(String.format(java.util.Locale.US,"%.2f / %.1f GB",(b.swap-b.sfree)/1048576.,b.swap/1048576.));swapMeter.setFraction(b.swap>0?Math.max(0,Math.min(1,1-b.sfree*1f/b.swap)):0,0xff9998c9);
    renderer.setText(b.renderer);float gl=b.gpu>=0?b.gpu*100f:-1;gpuLoad.setText(b.percent(b.gpu));gpuLoad.setTextColor(SignalColors.loadOnLight(gl));gpuMeter.setFraction(Float.isFinite(b.gpu)?b.gpu:0,SignalColors.loadOnLight(gl));gpuTemp.setText(b.gt<0?"—":b.fmt("%.1f°C",b.gt));
-  batt.setText(b.batt);btemp.setText(b.btemp);btemp.setTextColor(SignalColors.batteryTemperatureOnLight(b.btempC));power.setText(b.power);storage.setText(b.fmt("%.1f GiB",new android.os.StatFs(a.getFilesDir().getPath()).getAvailableBytes()/1073741824.)+" · "+b.uptime);
+  batt.setText(b.batt);btemp.setText(b.btemp);btemp.setTextColor(SignalColors.batteryTemperatureOnLight(b.btempC));power.setText(b.power);storage.setText(b.fmt("%.1f GB",new android.os.StatFs(a.getFilesDir().getPath()).getAvailableBytes()/1073741824.)+" · "+b.uptime);
  }
  @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(!started){started=true;ui.post(refresh);}}
  @Override protected void onDetachedFromWindow(){started=false;ui.removeCallbacks(refresh);super.onDetachedFromWindow();}

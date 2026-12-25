@@ -206,8 +206,8 @@ public class Main extends RefreshActivity {
 
  void memory(){
   ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(info);
-  mem.setText(String.format(Locale.US,"%.2f GiB",info.availMem/1073741824.));
-  detail.setText(String.format(Locale.US,"共 %.2f GiB   ·   %s",info.totalMem/1073741824.,info.lowMemory?"内存偏低":"内存正常"));
+  mem.setText(String.format(Locale.US,"%.2f GB",info.availMem/1073741824.));
+  detail.setText(String.format(Locale.US,"共 %.2f GB   ·   %s",info.totalMem/1073741824.,info.lowMemory?"内存偏低":"内存正常"));
  }
  void refresh(){
   if(busy)return;busy=true;memory();count.setText("正在读取应用列表…");update();
@@ -262,7 +262,7 @@ public class Main extends RefreshActivity {
    int n=chosen.size();boolean locked=busy||compileActive;selected.setText(busy?"正在处理…":n==0?"先选择应用":"已选择 "+n+" 个应用");
   ArrayList<String> pick=new ArrayList<>();for(Item i:all)if(chosen.contains(i.p)&&pick.size()<3)pick.add(i.name);
   long usedKb=0;for(Item i:all)if(chosen.contains(i.p))usedKb+=i.rss;
-  String size=usedKb>=1048576?fmt("%.2f GiB",usedKb/1048576.):fmt("%.0f MiB",usedKb/1024.);
+  String size=usedKb>=1048576?fmt("%.2f GB",usedKb/1048576.):fmt("%.0f MB",usedKb/1024.);
   guide.setText(api==null?"点右上角设置连接 Shizuku":all.isEmpty()?(busy?"正在读取应用列表…":"请点刷新读取应用列表"):n==0?(tab==4?"在「全部」中找应用，点行内「保活」即可加入；点「已保活」可取消。":tab==3?"保护名单中的应用不参与清理、强停等破坏性批量操作。":tab==2?"已限制名单可先恢复，再选择保活或其他操作。":tab==1?"轻点列表中的运行中应用，再选下方操作。":"想腾出运行内存？从「运行中」挑几个暂时不用的应用。"):(usedKb>0?"合计约 "+size+" · ":"")+TextUtils.join("、",pick)+(n>3?" 等":"")+"。点下方操作会先确认名单。");
   boolean anySaved=false;for(Item i:all)if(pref.contains(i.key())){anySaved=true;break;}
   for(int x=0;x<appActionViews.size();x++){
@@ -311,8 +311,8 @@ public class Main extends RefreshActivity {
   if(batch.isEmpty()){toast("没有运行中且未保护的应用");return;}
   Collections.sort(batch,(a,b)->Integer.compare(b.rss,a.rss));
   StringBuilder names=new StringBuilder();
-  for(Item i:batch)names.append("\n· ").append(i.name).append("   ").append(Math.max(1,i.rss/1024)).append(" MiB");
-  new AlertDialog.Builder(this).setTitle("一键清理 · "+batch.size()+" 个应用").setMessage("将只对以下「运行中」且未保护的应用请求释放内存：\n"+names+"\n\n合计约 "+(totalKb>=1048576?fmt("%.2f GiB",totalKb/1048576.):fmt("%.1f MiB",totalKb/1024.))+"。\n只调用 am kill，不强行停止；系统可能保留重要进程，应用也可能再次启动。不会动系统进程、未运行或受保护的应用。").setNegativeButton("取消",null).setPositiveButton("确认释放",(d,w)->runBatch(1,batch)).show();
+  for(Item i:batch)names.append("\n· ").append(i.name).append("   ").append(Math.max(1,i.rss/1024)).append(" MB");
+  new AlertDialog.Builder(this).setTitle("一键清理 · "+batch.size()+" 个应用").setMessage("将只对以下「运行中」且未保护的应用请求释放内存：\n"+names+"\n\n合计约 "+(totalKb>=1048576?fmt("%.2f GB",totalKb/1048576.):fmt("%.1f MB",totalKb/1024.))+"。\n只调用 am kill，不强行停止；系统可能保留重要进程，应用也可能再次启动。不会动系统进程、未运行或受保护的应用。").setNegativeButton("取消",null).setPositiveButton("确认释放",(d,w)->runBatch(1,batch)).show();
  }
  void filter(){
   appGeneration++;fillApps(shown,tab);appLabels();update();queueWarm();
@@ -359,7 +359,7 @@ public class Main extends RefreshActivity {
    TextView keep=button(i.kept?"已保活":"保活",i.kept?0xff306d80:0xffe4eff4,i.kept?WHITE:0xff285c70,v->confirmKeep(i));
    if(i.locked){keep.setEnabled(false);keep.setAlpha(.36f);}
    add(row,keep,58,35,0,2);
-   add(row,txt(api==null?"—":i.rss>0?Math.max(1,i.rss/1024)+" MiB":"未运行",13,SOFT,false),72,34,0,2);
+   add(row,txt(api==null?"—":i.rss>0?Math.max(1,i.rss/1024)+" MB":"未运行",13,SOFT,false),72,34,0,2);
    add(row,button(i.locked?"受保护":i.guard?"已保护":"保护",i.guard?0xffe1f2eb:BG,INK,v->{
      if(busy||compileActive)return;
     if(i.locked){toast("关键组件或共享 UID，已保护");return;}
@@ -798,7 +798,7 @@ public class Main extends RefreshActivity {
     boolean hotCpu=(mask&ProcHighlight.CPU)!=0;
     TextView cpu=txt(p.cpu<0?"—":fmt("%.1f%%",p.cpu),12,hotCpu?HOT_CPU_INK:p.cpu<0?SOFT:INK,hotCpu);cpu.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
     if(hotCpu){cpu.setBackground(shape(HOT_CPU_BG,9));cpu.setPadding(d(5),0,d(5),0);}add(row,cpu,58,36,0,0);
-    String memory=p.kb>=1048576?fmt("%.2f GiB",p.kb/1048576.):fmt("%.1f MiB",p.kb/1024.);
+    String memory=p.kb>=1048576?fmt("%.2f GB",p.kb/1048576.):fmt("%.1f MB",p.kb/1024.);
     boolean hotMem=(mask&ProcHighlight.MEMORY)!=0;
     TextView mem=txt(memory,12,hotMem?HOT_MEM_INK:INK,hotMem);mem.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
     if(hotMem){mem.setBackground(shape(HOT_MEM_BG,9));mem.setPadding(d(5),0,d(5),0);}add(row,mem,86,36,0,0);
@@ -939,14 +939,14 @@ public class Main extends RefreshActivity {
  void tree(Proc p){
   Item i=owners.get(p.uid);StringBuilder b=new StringBuilder();
   if(!p.name.equals(procName(p)))b.append("所属应用  "+procName(p)+"\n");
-  b.append("进程名  "+p.name+"\nPID "+p.pid+"   ·   UID "+p.uid+"   ·   状态 "+procStateName(p.state)+" ("+p.state+")\nCPU "+(p.cpu<0?"首次采样":fmt("%.1f%%",p.cpu))+"   ·   内存 "+fmt("%.1f MiB",p.kb/1024.)+"\n网络 "+ProcHighlight.formatRate(p.net)+"（按 UID 汇总）\n\n");
+  b.append("进程名  "+p.name+"\nPID "+p.pid+"   ·   UID "+p.uid+"   ·   状态 "+procStateName(p.state)+" ("+p.state+")\nCPU "+(p.cpu<0?"首次采样":fmt("%.1f%%",p.cpu))+"   ·   内存 "+fmt("%.1f MB",p.kb/1024.)+"\n网络 "+ProcHighlight.formatRate(p.net)+"（按 UID 汇总）\n\n");
   Proc parent=byPid.get(p.parent);b.append("父子关系\n父进程  "+(parent==null?"—":parent.name+"  ["+parent.pid+"]")+"\n");branch(p,"  ",b,0);
   AlertDialog.Builder d=new AlertDialog.Builder(this).setTitle(procName(p)).setNegativeButton("关闭",null);
   if(i!=null){
    ArrayList<Proc> group=new ArrayList<>();long total=0;for(Proc q:procs)if(q.uid==p.uid){group.add(q);total+=q.kb;}
    Collections.sort(group,(x,y)->Integer.compare(y.kb,x.kb));
-   b.append("\n同应用进程组  ·  "+group.size()+" 个  ·  合计 "+fmt("%.1f MiB",total/1024.)+"\n");
-   for(Proc q:group)b.append((q.pid==p.pid?"  ▸ ":"    ")+q.name+"  ["+q.pid+"]"+fmt("   %.1f MiB\n",q.kb/1024.));
+   b.append("\n同应用进程组  ·  "+group.size()+" 个  ·  合计 "+fmt("%.1f MB",total/1024.)+"\n");
+   for(Proc q:group)b.append((q.pid==p.pid?"  ▸ ":"    ")+q.name+"  ["+q.pid+"]"+fmt("   %.1f MB\n",q.kb/1024.));
    b.append("\n包名  "+i.p+"\n");
    d.setNeutralButton("应用详情",(dlg,w)->startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+i.p))));
    if(!i.guard){

@@ -196,7 +196,7 @@ public final class BenchmarkArchiveActivity extends RefreshActivity {
                     new int[]{6}, new String[]{"电压"}, new int[]{GOLD});
             addHardwareChart(page, data.hardware, "充放电电流  /  mA", "mA",
                     new int[]{7}, new String[]{"电流"}, new int[]{BLUE});
-            addHardwareChart(page, data.hardware, "可用内存  /  GiB", "GiB",
+            addHardwareChart(page, data.hardware, "可用内存  /  GB", "GB",
                     new int[]{11}, new String[]{"可用内存"}, new int[]{TEAL});
         }
     }
