@@ -57,14 +57,19 @@ final class Board extends View{
   IBridge remote=a.api;if(remote==null||running){invalidate();return;}running=true;
   a.worker.execute(()->{try{
    String sample=remote.call(13,"",0);
-   a.runOnUiThread(()->{try{parse(sample);}catch(Exception ignored){}running=false;invalidate();});
+   String[] parts=sample.split("===\n",2);
+   if(parts.length!=2)throw new IllegalStateException("No sample");
+   String[] nextNames=new String[5];double[] nextPct=new double[5];
+   rankProcesses(parts[1],nextNames,nextPct);
+   a.runOnUiThread(()->{
+    try{parse(parts[0]);names=nextNames;pct=nextPct;}finally{running=false;invalidate();}
+   });
   }catch(Exception ignored){a.runOnUiThread(()->running=false);}});
  }
  Runnable job=()->update();
  void parse(String s){
-  String[] parts=s.split("===\n",2);if(parts.length!=2)return;
   ct=gt=-1;if(SystemClock.elapsedRealtime()-gpuAt>6000)gpu=-1;
-  for(String row:parts[0].split("\n")){
+  for(String row:s.split("\n")){
    String[] q=row.trim().split("\\s+");
    try{
     if(q[0].startsWith("cpu")){
@@ -84,9 +89,12 @@ final class Board extends View{
     }}
    }catch(Exception ignored){}
   }
+ }
+ // Keep the ~900-row process snapshot off the UI thread. The single worker owns
+ // 'times' and 'when'; only completed rankings are handed to the view.
+ void rankProcesses(String rows,String[] names,double[] pct){
   long now=SystemClock.elapsedRealtime();Map<Integer,Double> curr=new HashMap<>();
-  Arrays.fill(pct,0);Arrays.fill(names,null);
-  for(String r:parts[1].split("\n")){
+  for(String r:rows.split("\n")){
    try{
     String[] q=r.trim().split("\\s+",3);if(q.length!=3)continue;
     int pid=Integer.parseInt(q[0]);double seconds=0;

@@ -20,7 +20,7 @@ final class PageSwipe {
  }
 
  /** 应用页 has five status filters; 进程页 has four process-scope filters. */
- static int innerCount(int currentPage){return currentPage==1?5:currentPage==2?4:0;}
+ static int innerCount(int currentPage){return currentPage==1?5:(currentPage==2||currentPage==5)?4:0;}
  static int innerDestination(int currentPage,int inner,int direction){
   if(direction!=1&&direction!=-1)return -1;
   int count=innerCount(currentPage);if(count==0)return -1;

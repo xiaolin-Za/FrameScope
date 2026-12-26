@@ -71,7 +71,7 @@ final class Motion {
    if(action==MotionEvent.ACTION_DOWN){
     if(v.isEnabled()){held=true;press(v);}
    }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
-    if(held){held=false;spring(v);}
+    if(held){held=false;if(action==MotionEvent.ACTION_CANCEL){cancel();v.setScaleX(1f);v.setScaleY(1f);}else spring(v);}
    }
    return false;
   }

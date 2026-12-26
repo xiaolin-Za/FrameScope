@@ -30,7 +30,7 @@ class Lab {
  void change(){if(FloatMeter.instance!=null)FloatMeter.instance.reconfigure();a.syncFloat();}
  void start(boolean rec){
   if(rec&&FloatMeter.instance!=null){FloatMeter.instance.record();home();return;}
-  a.requestRecording=rec;a.startFloat();a.status.postDelayed(()->{if(a.page==5)home();},550);
+  a.requestRecording=rec;a.startFloat();a.status.postDelayed(()->{if(a.page==5&&a.lab==this)home();},550);
  }
  void choose(String title,String key,String[] desc,int[] values,int def){
   int active=0;for(int j=0;j<values.length;j++)if(values[j]==prefs.getInt(key,def))active=j;
@@ -113,6 +113,7 @@ class Lab {
   if(speedButton!=null)speedButton.setText("刷新速度     "+speed());
  }
  void home(){
+  if(this==a.lab&&a.labIndex!=0&&a.page==5){a.openLab(0);return;}
   clear();atHome=true;LinearLayout head=card(root);LinearLayout bar=row(head);
   boolean phone=a.getResources().getConfiguration().screenWidthDp<520;
   a.add(bar,a.txt("监测工作台",phone?21:22,INK,true),0,phone?38:50,1,phone?2:6);
@@ -159,6 +160,7 @@ class Lab {
   btn(moreRow,"打开功能中心",true,()->a.go(6));
  }
  void warnings(){
+  if(this==a.lab&&a.labIndex!=3&&a.page==5){a.openLab(3);return;}
   clear();
   final Runnable[] refresh={null};
   final int[] ids=ThermalAlerts.IDS;
@@ -345,6 +347,7 @@ class Lab {
    return apps.size()==1?apps.first():"";
   }
   void records(){
+  if(this==a.lab&&a.labIndex!=1&&a.page==5){a.openLab(1);return;}
   clear();LinearLayout head=card(root);txt(head,"性能记录",22,true);
   LinearLayout bar=row(head);btn(bar,"返回监测",false,this::home);btn(bar,"刷新记录",false,this::records);
   File[] fs=files();if(fs.length==0)txt(head,"打开悬浮窗，进入游戏后点「录制」，结束时点「停止」。",15,false);
@@ -372,7 +375,7 @@ class Lab {
   }return values;
  }
  void load(File f){
-  a.worker.execute(()->{try{ArrayList<Sample> v=read(f);a.runOnUiThread(()->{if(a.page==5)report(f,v,"");});}catch(Exception e){a.runOnUiThread(()->a.toast("记录读取失败"));}});
+  a.worker.execute(()->{try{ArrayList<Sample> v=read(f);a.runOnUiThread(()->{if(a.page==5&&a.lab==this)report(f,v,"");});}catch(Exception e){a.runOnUiThread(()->a.toast("记录读取失败"));}});
  }
  static String duration(long ms){long s=ms/1000;return String.format(Locale.US,"%02d:%02d:%02d",s/3600,s/60%60,s%60);}
  void report(File f,ArrayList<Sample> src,String filter){
@@ -404,6 +407,7 @@ class Lab {
   }
  }
  void battery(){
+  if(this==a.lab&&a.labIndex!=2&&a.page==5){a.openLab(2);return;}
   clear();
   LinearLayout top=card(root),nav=row(top);
   TextView back=a.button("‹  返回监测",MINT,INK,v->home());a.add(nav,back,128,42,0,0);
@@ -681,7 +685,7 @@ class Lab {
   stopBatteryLive();batteryLive=true;
   if(batteryTick==null)batteryTick=new Runnable(){
    @Override public void run(){
-    if(!batteryLive||!a.live||a.page!=5||liveRing==null)return;
+    if(!batteryLive||!a.live||a.page!=5||a.lab!=Lab.this||liveRing==null)return;
     updateBatteryLive();
     if(batteryLive&&a.live&&a.page==5)batteryHandler.postDelayed(this,1000);
    }

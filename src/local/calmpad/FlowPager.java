@@ -4,12 +4,10 @@ import android.animation.*;
 import android.view.*;
 import android.view.animation.LinearInterpolator;
 import android.widget.*;
-import android.graphics.Rect;
 
 /** One continuous gesture owns either the outer page or one list viewport. */
 final class FlowPager {
  final Main a;
- final Rect hit=new Rect();
  final int[] xy=new int[2];
  final int slop;
  final float density;
@@ -32,7 +30,7 @@ final class FlowPager {
  }
  boolean reserved(View v,float x,float y){
   if(!inside(v,x,y))return false;
-  if(v instanceof Plot||v instanceof AbsSeekBar||v instanceof EditText||
+  if(v instanceof Plot||v instanceof ArchiveChartView||v instanceof AbsSeekBar||v instanceof EditText||
      v instanceof HorizontalScrollView||v instanceof android.widget.Switch)return true;
   if(v instanceof ViewGroup){
    ViewGroup g=(ViewGroup)v;
@@ -101,15 +99,16 @@ final class FlowPager {
  void begin(int type,int direction,int target){
   scope=type;dir=direction;offset=0;
   to=target;
-  if(type!=0&&to<0)to=PageSwipe.innerDestination(type,type==1?a.tab:a.procTab,direction);
+  if(type!=0&&to<0)to=PageSwipe.innerDestination(type,a.section(type),direction);
   outer=type==0||to<0;
   if(outer){
    if(to<0)to=PageSwipe.destination(a.page,direction);
    front=page(a.page);
    if(to>=0){a.preparePage(to);back=page(to);}
   }else{
-   front=type==1?a.list:a.procList;
-   back=a.prepareList(type,to);
+   front=type==5?a.lab.scroll:type==1?a.list:a.procList;
+   back=type==5?a.stageLab(to):a.prepareList(type,to);
+   a.rail(type).start(to);
   }
   width=Math.max(1,front.getWidth());
   if(back!=null){
@@ -122,7 +121,8 @@ final class FlowPager {
   offset=px;front.setTranslationX(px);
   if(back!=null){
    back.setTranslationX(px+dir*width);
-   if(outer)a.markerAt(Math.min(1f,Math.abs(px)/width));
+   float progress=Math.min(1f,Math.abs(px)/width);
+   if(outer)a.markerAt(progress);else a.rail(scope).at(progress);
   }
  }
  void freeze(){ValueAnimator old=animator;animator=null;if(old!=null)old.cancel();}
@@ -133,7 +133,7 @@ final class FlowPager {
   if(Math.abs(delta)<.5f||!ValueAnimator.areAnimatorsEnabled()){finish(commit);return;}
   int ms=PageSwipe.duration(Math.abs(delta)/width,vx/width);
   float slope=Math.min(3f,Math.max(0f,vx*ms/1000f/delta));
-  if(Math.abs(vx)<density*160)slope=grabbed||owned?1.6f:.45f;
+  if(Math.abs(vx)<density*160)slope=owned?.4f:.2f;
   final float s=slope;
   ValueAnimator next=ValueAnimator.ofFloat(0,1);animator=next;
   next.setDuration(ms);next.setInterpolator(new LinearInterpolator());
@@ -145,6 +145,7 @@ final class FlowPager {
   if(front!=null)front.setTranslationX(0);
   if(back!=null){back.setVisibility(View.INVISIBLE);back.setTranslationX(0);back.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
   if(outer&&back!=null)a.markerAt(0);
+  else if(!outer&&back!=null)a.rail(scope).select(a.section(scope),false);
   front=back=null;offset=0;
  }
  void finish(boolean accept){
@@ -155,7 +156,7 @@ final class FlowPager {
    back.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
    if(outer)a.markerAt(1);
    front=back=null;
-   if(outer)a.arrive(to,true);else a.swapList(scope,to);
+   if(outer)a.arrive(to,true);else if(scope==5)a.landLab(to);else a.swapList(scope,to);
   }else{
    boolean marker=outer&&back!=null;resetViews();
    if(marker)a.updateTabs(false);
@@ -166,7 +167,7 @@ final class FlowPager {
  void stop(){recycle();if(moving())finish(false);blocked=owned=false;}
  void tap(int type,int target){
   if(moving())finish(commit);
-  int current=type==1?a.tab:type==2?a.procTab:a.page;
+  int current=type==0?a.page:a.section(type);
   if(current==target){if(type==0)a.go(target);return;}
   int dir=type==0?Integer.compare(a.tabIndexForPage(target),a.tabIndexForPage(current)):Integer.compare(target,current);
   if(dir==0)dir=Integer.compare(target,current);

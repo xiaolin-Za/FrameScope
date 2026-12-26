@@ -126,11 +126,13 @@ public class Main extends RefreshActivity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(64);
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(67);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
   LinearLayout top=box(false);status=button("连接 Shizuku",DARK,-1,v->connect(true));
+  navStyle=Math.max(0,Math.min(3,pref.getInt(NavTrack.KEY,1)));
+  navLabels=pref.getBoolean("nav_labels",true);
   String[] labels={"功能","概览","应用","进程","方案","监测","设置","记录"};
   int[] targets={6,0,1,2,3,5,-1,-2};
   int widthDp=getResources().getConfiguration().screenWidthDp;
@@ -141,7 +143,7 @@ public class Main extends RefreshActivity {
   }
   for(int n=0;n<labels.length;n++){
    int k=targets[n];
-   if(k==5&&!small){
+   if(k==-1&&!small){
     add(top,new View(this),0,1,1,0);
     if(widthDp>=1100){
      TextView ignite=button("算力测试",0xffffaa63,0xff143b33,v->{GpuLabActivity.bridge=api;startActivity(new Intent(Main.this,GpuLabActivity.class));});
@@ -150,13 +152,18 @@ public class Main extends RefreshActivity {
      add(top,ignite,104,44,0,5);
     }
    }
-   iconsBar[n]=new TabIcon(this,n,labels[n],k);iconsBar[n].setOnClickListener(v->{if(k>=0)switchMainTab(k);else if(k==-2){switchMainTab(5);lab.records();}else settings();});
-   int tabWidth=small?0:widthDp<880?(k==5?84:50):widthDp<1100?(k==5?92:64):(k==5?98:k>=0&&(k<=3||k==6)?91:68);
+   iconsBar[n]=new TabIcon(this,n,labels[n],k);iconsBar[n].setOnClickListener(v->{if(k>=0)switchMainTab(k);else if(k==-2){openLab(1);}else settings();});
+   int tabWidth=small?0:widthDp<1100?64:k>=0?84:68;
    add(top,iconsBar[n],tabWidth,small?57:68,small?1:0,0);
   }
   tabHost=new FrameLayout(this);
   monitorPill=new View(this);monitorPill.setBackground(shape(FloatMeter.active?0xff103e3b:0xffcfede1,21));
   pagePill=new View(this);pagePill.setBackground(shape(0xff103e3b,21));
+  track=new NavTrack(this,navStyle,false);
+  track.setVisibility(navStyle==0?View.INVISIBLE:View.VISIBLE);
+  pagePill.setVisibility(navStyle==0?View.VISIBLE:View.INVISIBLE);
+  monitorPill.setVisibility(navStyle==0?View.VISIBLE:View.INVISIBLE);
+  tabHost.addView(track,new FrameLayout.LayoutParams(-1,d(small?57:68)));
   tabHost.addView(monitorPill,new FrameLayout.LayoutParams(0,0));
   tabHost.addView(pagePill,new FrameLayout.LayoutParams(0,0));
   tabHost.addView(top,new FrameLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -183,12 +190,12 @@ public class Main extends RefreshActivity {
   appSortButton=button(appSortByName?"排序：名称":"排序：占用",WHITE,INK,v->{appSortByName=!appSortByName;pref.edit().putBoolean("app_sort_name",appSortByName).apply();appSortButton.setText(appSortByName?"排序：名称":"排序：占用");filter();});
   add(searchRow,appSortButton,98,44,0,3);
   add(main,searchRow,-1,-2,0,1);
-  LinearLayout bar=box(false);
+  SectionRail bar=appRail=new SectionRail(this,tab);
    String[] names={"全部","运行中","已限制","保护名单","保活名单"};
    for(int j=0;j<5;j++){int k=j;tabs[j]=button(names[j],BG,INK,v->selectAppFilter(k,true,0));if(widthDp<520){tabs[j].setTextSize(11);tabs[j].setSingleLine(true);tabs[j].setPadding(d(1),0,d(1),0);}add(bar,tabs[j],0,39,1,2);}
-  add(main,bar,-1,-2,0,0);
+  appRail.select(tab,false);add(main,bar,-1,-2,0,0);
   add(main,stack(true),-1,0,1,4);pages=new FrameLayout(this);tasksPage();scenes=new ScrollView(this);scenes.addView(sceneRoot=box(true));
-  board=new Board(this);if(widthDp<1000){PhoneOverview phone=new PhoneOverview(this,board);phone.setContentDescription("设备概览，点处理器查看进程，点内存管理应用，点电池查看监测");pages.addView(phone);}else pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);lab=new Lab(this);pages.addView(lab.scroll);hub=new FeatureHub(this);pages.addView(hub);keepAlivePage();add(root,pages,-1,0,1,0);pager=new FlowPager(this);go(initialPage);
+  board=new Board(this);if(widthDp<1000){PhoneOverview phone=new PhoneOverview(this,board);phone.setContentDescription("设备概览，点处理器查看进程，点内存管理应用，点电池查看监测");pages.addView(phone);}else pages.addView(board);pages.addView(body);pages.addView(taskPage);pages.addView(scenes);pages.addView(monitorPage());hub=new FeatureHub(this);pages.addView(hub);keepAlivePage();add(root,pages,-1,0,1,0);pager=new FlowPager(this);go(initialPage);
   layout();setContentView(root);Motion.install(this);
   search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){chosen.clear();filter();}public void afterTextChanged(Editable e){}});
   Shizuku.addBinderReceivedListenerSticky(arrived);Shizuku.addRequestPermissionResultListener(permit);Shizuku.addBinderDeadListener(died);
@@ -259,6 +266,7 @@ public class Main extends RefreshActivity {
  }
  void update(){update(true);}
  void update(boolean notify){
+  sceneGeneration=-1;
    int n=chosen.size();boolean locked=busy||compileActive;selected.setText(busy?"正在处理…":n==0?"先选择应用":"已选择 "+n+" 个应用");
   ArrayList<String> pick=new ArrayList<>();for(Item i:all)if(chosen.contains(i.p)&&pick.size()<3)pick.add(i.name);
   long usedKb=0;for(Item i:all)if(chosen.contains(i.p))usedKb+=i.rss;
@@ -326,7 +334,7 @@ public class Main extends RefreshActivity {
  void appLabels(){
   int running=0,limited=0,guarded=0,kept=0;for(Item i:all){if(i.rss>0)running++;if(i.blocked||pref.contains(i.key()))limited++;if(i.guard)guarded++;if(i.kept)kept++;}
   tabs[0].setText("全部 "+all.size());tabs[1].setText("运行中 "+running);tabs[2].setText("已限制 "+limited);tabs[3].setText("保护名单 "+guarded);tabs[4].setText("保活名单 "+kept);
-  for(int j=0;j<5;j++)Motion.tint(tabs[j],j==tab?DARK:BG,j==tab?-1:INK);
+  appRail.select(tab,false);
   count.setText(all.isEmpty()&&!busy?"尚未读取到应用  ·  点刷新重试":"共 "+all.size()+" 个第三方应用   ·   当前 "+shown.size()+" 个");
  }
  final android.util.LruCache<String,Drawable> icons=new android.util.LruCache<>(150);
@@ -595,10 +603,13 @@ public class Main extends RefreshActivity {
   return -1;
  }
  void updateTabs(boolean animate){
+  for(TabIcon i:iconsBar)if(i!=null)i.setSelected(i.target>=0&&tabIndexForPage(page)==tabIndexForPage(i.target));
+  if(navStyle!=0){track.show(tabIndexForPage(page),animate);return;}
   for(TabIcon i:iconsBar)if(i!=null)i.animateActive(i.isActive(),animate);
   int idx=tabIndexForPage(page);if(idx>=0)movePagePill(idx,animate);
  }
  void updateMonitorPill(boolean animate){
+  if(track!=null)track.invalidate();
   if(monitorPill==null)return;
   int color=FloatMeter.active?0xff103e3b:0xffcfede1;
   if(animate)Motion.tint(monitorPill,color,color);
@@ -613,6 +624,7 @@ public class Main extends RefreshActivity {
   pillL=l;pillT=t;pillW=w;pillH=h;
  }
  void snapPills(){
+  if(navStyle!=0){track.invalidate();return;}
   if(pillIndex>=0&&iconsBar[pillIndex]!=null){
    View tab=iconsBar[pillIndex];
    if(tab.getWidth()>0)setPagePill(tab.getLeft()+d(2),tab.getTop()+tab.getHeight()/2-d(19),tab.getWidth()-d(4),d(38));
@@ -756,10 +768,10 @@ public class Main extends RefreshActivity {
   find=new EditText(this);find.setHint("按进程名、应用名、PID 或 UID 搜索");find.setTextSize(15);find.setSingleLine();find.setBackground(shape(WHITE,13));find.setPadding(d(14),0,0,0);
   add(taskPage,find,-1,44,0,1);
   find.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){filterProc();}public void afterTextChanged(Editable e){}});
-  LinearLayout bar=box(false);
+  SectionRail bar=procRail=new SectionRail(this,procTab);
   String[] names={"全部","应用","系统","保护"};
   for(int j=0;j<4;j++){int k=j;procTabs[j]=button(names[j],BG,INK,v->selectProcFilter(k,true,0));add(bar,procTabs[j],0,39,1,2);}
-  add(taskPage,bar,-1,-2,0,0);
+  procRail.select(procTab,false);add(taskPage,bar,-1,-2,0,0);
   LinearLayout legend=box(false);
   TextView lc=txt("CPU 高占用",11,HOT_CPU_INK,true);lc.setGravity(Gravity.CENTER);lc.setBackground(shape(HOT_CPU_BG,8));lc.setPadding(d(6),d(2),d(6),d(2));add(legend,lc,-2,-2,0,2);
   TextView lm=txt("内存 高占用",11,HOT_MEM_INK,true);lm.setGravity(Gravity.CENTER);lm.setBackground(shape(HOT_MEM_BG,8));lm.setPadding(d(6),d(2),d(6),d(2));add(legend,lm,-2,-2,0,2);
@@ -927,7 +939,7 @@ public class Main extends RefreshActivity {
   int appCount=0,systemCount=0,guardCount=0;
   for(Proc p:procs){Item i=owners.get(p.uid);if(i==null)systemCount++;else{appCount++;if(i.guard)guardCount++;}}
   procTabs[0].setText("全部 "+procs.size());procTabs[1].setText("应用 "+appCount);procTabs[2].setText("系统 "+systemCount);procTabs[3].setText("保护 "+guardCount);
-  for(int j=0;j<4;j++)Motion.tint(procTabs[j],j==procTab?DARK:BG,j==procTab?-1:INK);
+  procRail.select(procTab,false);
   if(api==null)taskCount.setText("请先连接 Shizuku，再点刷新");
   else if(procs.isEmpty())taskCount.setText("尚未读取到进程，点刷新重试");
   else taskCount.setText("共 "+procs.size()+" 个进程   ·   当前 "+visible.size()+" 个");
@@ -959,7 +971,9 @@ public class Main extends RefreshActivity {
   }else b.append("\n系统、隔离或未识别进程仅供查看。");
   d.setMessage(b.toString()).show();
  }
+ int sceneGeneration=-1;
  void sceneList(){
+  sceneGeneration=appGeneration;
   sceneRoot.removeAllViews();
   add(sceneRoot,txt("常用方案",23,INK,true),-1,44,0,6);
   add(sceneRoot,txt("在应用页中勾选应用，再回到这里保存。载入只会勾选名单，执行前可再次检查。",14,SOFT,false),-1,-2,0,6);
@@ -1158,15 +1172,74 @@ public class Main extends RefreshActivity {
    startActivity(install);
   }catch(Exception e){report("无法打开系统安装器","安装包已通过校验，但没有打开系统安装确认界面：\n"+e.getMessage());}
  }
+
+ NavTrack track;
+ boolean navLabels;
+ int navStyle;
+ void selectStyle(int style){
+  pager.stop();
+  if(pillAnim!=null){ValueAnimator old=pillAnim;pillAnim=null;old.cancel();}
+  navStyle=style;appRail.style(style);procRail.style(style);labRail.style(style);
+  pref.edit().putInt(NavTrack.KEY,style).apply();
+  track.mode=style;
+  track.setVisibility(style==0?View.INVISIBLE:View.VISIBLE);
+  pagePill.setVisibility(style==0?View.VISIBLE:View.INVISIBLE);
+  monitorPill.setVisibility(style==0?View.VISIBLE:View.INVISIBLE);
+  for(TabIcon tab:iconsBar)if(tab!=null)tab.invalidate();
+  updateTabs(false);snapPills();
+ }
+ void chooseNavigation(){
+  LinearLayout body=box(true);body.setPadding(d(14),d(5),d(14),d(6));
+  NavTrack[] demos=new NavTrack[3];
+  TextView[] names=new TextView[4];
+  String[] details={"保留文字标签和绿色滑块","灯条跟随手指，光束轻轻倾斜","圆钮抬升，两侧图标轻轻让位","两滴墨水牵引、分开，再汇合"};
+  int[] order={1,2,3,0};
+  Runnable update=()->{
+   for(int j=0;j<4;j++){
+    boolean checked=j==navStyle;
+    names[j].setText((checked?"✓  ":"")+NavTrack.NAMES[j]);
+    names[j].setTextColor(checked?DARK:INK);
+    ((View)names[j].getParent()).setBackground(shape(checked?MINT:0xfff1f4f3,15));
+   }
+  };
+  for(int i:order){
+   LinearLayout item=box(true);item.setPadding(d(12),d(6),d(12),d(7));
+   names[i]=txt("",16,INK,true);add(item,names[i],-1,24,0,0);
+   if(i!=0){
+    NavTrack demo=demos[i-1]=new NavTrack(this,i,true);
+    demo.show(1,false);add(item,demo,-1,54,0,0);
+   }
+   add(item,txt(details[i],12,SOFT,false),-1,21,0,0);
+   item.setOnClickListener(v->{selectStyle(i);update.run();});
+   add(body,item,-1,-2,0,4);
+  }
+  Switch labels=new Switch(this);labels.setText("显示导航文字");labels.setTextSize(15);labels.setChecked(navLabels);
+  labels.setOnCheckedChangeListener((v,on)->{navLabels=on;pref.edit().putBoolean("nav_labels",on).apply();track.invalidate();});
+  add(body,labels,-1,46,0,8);
+  update.run();ScrollView scroll=new ScrollView(this);scroll.addView(body);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("导航动效").setView(scroll).setPositiveButton("完成",null).create();
+  Runnable loop=new Runnable(){
+   final int[] seq={3,4,2,0,1};int idx;
+   public void run(){
+    if(!dialog.isShowing()||isDestroyed()||!ValueAnimator.areAnimatorsEnabled())return;
+    int target=seq[idx++%seq.length];for(NavTrack demo:demos)demo.show(target,true);
+    body.postDelayed(this,1190);
+   }
+  };
+  dialog.setOnDismissListener(d->{body.removeCallbacks(loop);for(NavTrack v:demos)v.stop();});
+  dialog.show();
+  dialog.getWindow().setLayout(Math.min(d(460),getResources().getDisplayMetrics().widthPixels-d(14)),-2);
+  body.postDelayed(loop,440);
+ }
  void settings(){
   String current=UpdateChecker.installedVersion(this);
-  String[] menu={status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),
+  String[] menu={"导航动效    "+NavTrack.NAMES[navStyle],status.getText().toString(),FloatMeter.active?"关闭悬浮窗":"开启悬浮窗","采样速度    "+lab.speed(),
    "趋势图刷新    "+(ChartMotion.mode(this)==ChartMotion.SMOOTH?"平滑动画 · 缓冲≥0.5秒":"即时刷新"),
    "最高刷新率请求    "+(DisplayRefresh.isEnabled(this)?"已开启 · 仅帧迹前台生效":"已关闭 · 系统控制"),
    "自动检查更新    "+(pref.getBoolean("auto_update_check",true)?"已开启 · 每 24 小时":"已关闭"),
    "检查更新    当前 "+current,"打开 Scene","操作记录","使用说明"};
   new AlertDialog.Builder(this).setTitle("帧迹  "+current).setItems(menu,(dialog,n)->{
-   switch(n){case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:chooseChartMotion();break;case 4:toggleMaxRefresh();break;case 5:toggleAutoUpdate();break;case 6:checkUpdates(true);break;case 7:launchScene();break;case 8:report("操作记录",pref.getString("log","暂无记录"));break;case 9:help();break;}
+   switch(n-1){case -1:chooseNavigation();break;case 0:connect(true);break;case 1:startFloat();break;case 2:lab.chooseSpeed(false);break;case 3:chooseChartMotion();break;case 4:toggleMaxRefresh();break;case 5:toggleAutoUpdate();break;case 6:checkUpdates(true);break;case 7:launchScene();break;case 8:report("操作记录",pref.getString("log","暂无记录"));break;case 9:help();break;}
   }).show();
 }
 void toggleMaxRefresh(){
@@ -1189,6 +1262,51 @@ void chooseChartMotion(){
   }).setNegativeButton("取消",null).show();
 }
 
+
+ SectionRail appRail,procRail,labRail;
+ Lab[] workspaces=new Lab[4];int labIndex;
+ LinearLayout monitorPage(){
+  LinearLayout shell=box(true);
+  labRail=new SectionRail(this,0);
+  String[] labels={"工作台","性能记录","电池统计","温度告警"};
+  for(int i=0;i<4;i++){
+   int id=i;TextView item=button(labels[i],BG,INK,v->openLab(id));
+   if(getResources().getConfiguration().screenWidthDp<520)item.setTextSize(12);
+   add(labRail,item,0,39,1,2);
+  }
+  labRail.select(0,false);add(shell,labRail,-1,-2,0,2);
+  FrameLayout deck=new FrameLayout(this);
+  for(int j=0;j<4;j++){
+   Lab unit=workspaces[j]=new Lab(this);
+   unit.scroll.setVisibility(j==0?View.VISIBLE:View.INVISIBLE);
+   deck.addView(unit.scroll,-1,-1);
+  }
+  add(shell,deck,-1,0,1,0);lab=workspaces[0];return shell;
+ }
+ void openLab(int index){
+  if(page!=5)go(5);
+  if(index!=labIndex)pager.tap(5,index);
+  else if(index==0)lab.home();else if(index==1)lab.records();else if(index==2)lab.battery();else lab.warnings();
+ }
+ View stageLab(int index){
+  Lab incoming=workspaces[index];
+  if(index==0){if(!incoming.atHome)incoming.home();else incoming.updateLabels();}
+  if(index==1)incoming.records();
+  if(index==2)incoming.battery();
+  if(index==3)incoming.warnings();
+  incoming.scroll.scrollTo(0,0);
+  return incoming.scroll;
+ }
+ void landLab(int index){
+  if(lab!=null)lab.pauseBatteryLive();
+  lab=workspaces[index];labIndex=index;
+  for(int j=0;j<4;j++)workspaces[j].scroll.setVisibility(j==index?View.VISIBLE:View.INVISIBLE);
+  labRail.select(index,false);
+  if(index==2)lab.resumeBatteryLive();
+ }
+ SectionRail rail(int scope){return scope==1?appRail:scope==2?procRail:labRail;}
+ int section(int scope){return scope==1?tab:scope==2?procTab:labIndex;}
+
  FlowPager pager;
  final ListView[] appPages=new ListView[5],processPages=new ListView[4];
  int appGeneration,procGeneration;
@@ -1201,6 +1319,7 @@ void chooseChartMotion(){
  void startMarker(int target){
   markerFrom=tabIndexForPage(page);markerTo=tabIndexForPage(target);
   if(markerFrom<0||markerTo<0)return;
+  if(navStyle!=0){track.start(markerFrom,markerTo);return;}
   if(pillAnim!=null){ValueAnimator old=pillAnim;pillAnim=null;old.cancel();}
   TabIcon from=iconsBar[markerFrom],to=iconsBar[markerTo];
   from.animateActive(true,false);to.animateActive(to.target==5&&FloatMeter.active,false);
@@ -1209,6 +1328,7 @@ void chooseChartMotion(){
   pagePill.setPivotX(0);
  }
  void markerAt(float progress){
+  if(navStyle!=0){track.move(progress);return;}
   if(markerFrom<0||markerTo<0||pagePill.getWidth()==0)return;
   TabIcon from=iconsBar[markerFrom],next=iconsBar[markerTo];
   pagePill.setTranslationX(markerStart+markerDelta*progress-pagePill.getLeft());
@@ -1217,8 +1337,8 @@ void chooseChartMotion(){
   next.activeAmount=next.target==5&&FloatMeter.active?1f:progress;next.invalidate();
  }
  void preparePage(int n){
-  if(n==3)sceneList();
-  if(n==5&&(!preparedLab||!lab.atHome)){lab.home();preparedLab=true;}
+  if(n==3&&sceneGeneration!=appGeneration)sceneList();
+  if(n==5&&(!preparedLab||!lab.atHome)){landLab(0);lab.home();preparedLab=true;}
   if(n==2&&procs.isEmpty()&&!procLoading)loadProc();
   if(n==6&&hub!=null)hub.scrollTo(0,0);
  }
@@ -1230,8 +1350,8 @@ void chooseChartMotion(){
   int old=page;page=n;if(old!=n)pref.edit().putInt("last_page",n).apply();
   for(int j=0;j<pages.getChildCount();j++)pages.getChildAt(j).setVisibility((j<4?j:j+1)==n?View.VISIBLE:View.INVISIBLE);
   updateTabs(!moved&&old!=n);
-  if(old==5&&n!=5)preparedLab=false;
-  if(n==5&&!moved){lab.home();preparedLab=true;}
+  if(old==5&&n!=5){lab.pauseBatteryLive();preparedLab=false;}
+  if(n==5&&!moved){landLab(0);lab.home();preparedLab=true;}
   else if(n==0)board.update();else if(n==1)memory();else if(n==2)loadProc();else if(n==3&&!moved)sceneList();
   else if(n==6&&hub!=null)hub.scrollTo(0,0);else if(n==7)renderKeepPage();
   queueWarm();
@@ -1240,6 +1360,7 @@ void chooseChartMotion(){
  void selectAppFilter(int n,boolean animated,int direction){pager.tap(1,n);}
  void selectProcFilter(int n,boolean animated,int direction){pager.tap(2,n);}
  void afterMotion(){
+  if(labIndex!=2)workspaces[2].pauseBatteryLive();
   if(pendingProc!=null){Runnable apply=pendingProc;pendingProc=null;apply.run();}
   queueWarm();
  }
@@ -1255,7 +1376,8 @@ void chooseChartMotion(){
     }
    }
   }
-  if(page==3&&!preparedLab){lab.home();preparedLab=true;}
+  if((page==2||page==5)&&sceneGeneration!=appGeneration)sceneList();
+  if(page==3&&!preparedLab){landLab(0);lab.home();preparedLab=true;}
   if(page==1&&procs.isEmpty()&&api!=null&&!procLoading)loadProc();
  };
  void queueWarm(){if(pages!=null){pages.removeCallbacks(warm);pages.postDelayed(warm,75);}}

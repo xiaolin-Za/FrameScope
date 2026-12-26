@@ -228,6 +228,7 @@ public class GpuLabActivity extends RefreshActivity {
     private ProgressBar stressProgress;
     private IgniteTrend stressChart;
     private IgniteTrend stressCpuChart;
+    private SectionRail stressRail;
     private TextView gpuOnlyChip;
     private TextView cpuOnlyChip;
     private TextView dualBurnChip;
@@ -931,18 +932,21 @@ public class GpuLabActivity extends RefreshActivity {
                 12, SOFT, false), -1, -2, 0, 0, 0, 0, 7);
         LinearLayout modeRow = rowBox();
         if (!phone) add(modeRow, text("负载模式", 11.5f, MUTED, true), -2, -2, 0);
+        stressRail=new SectionRail(this,stressMode);
+        stressRail.action=this::selectStressMode;
+        add(modeRow,stressRail,0,dp(40),1);
         gpuOnlyChip = kernelChip("GPU 专项", 90);
         gpuOnlyChip.setBackground(rounded(0xffe9efe8, 11));
         gpuOnlyChip.setOnClickListener(v -> selectStressMode(MODE_GPU));
-        addM(modeRow, gpuOnlyChip, dp(phone ? 78 : 92), dp(32), 0, phone ? 3 : 5, 0, 0, 0);
+        addM(stressRail, gpuOnlyChip, 0, dp(36), 1, 2, 1, 2, 1);
         cpuOnlyChip = kernelChip("CPU 专项", 90);
         cpuOnlyChip.setBackground(rounded(0xffe9efe8, 11));
         cpuOnlyChip.setOnClickListener(v -> selectStressMode(MODE_CPU));
-        addM(modeRow, cpuOnlyChip, dp(phone ? 78 : 92), dp(32), 0, phone ? 3 : 5, 0, 0, 0);
+        addM(stressRail, cpuOnlyChip, 0, dp(36), 1, 2, 1, 2, 1);
         dualBurnChip = kernelChip("CPU + GPU 双烤", 126);
         dualBurnChip.setBackground(rounded(0xffe9efe8, 11));
         dualBurnChip.setOnClickListener(v -> selectStressMode(MODE_DUAL));
-        addM(modeRow, dualBurnChip, dp(phone ? 110 : 132), dp(32), 0, phone ? 3 : 5, 0, 0, 0);
+        addM(stressRail, dualBurnChip, 0, dp(36), 1.32f, 2, 1, 2, 1);
         addM(card, modeRow, -1, -2, 0, 0, 2, 0, 0);
         stressModeNote = text("", 11.5f, SOFT, false);
         addM(card, stressModeNote, -1, -2, 0, 0, 5, 0, 0);
@@ -1217,9 +1221,8 @@ public class GpuLabActivity extends RefreshActivity {
 
     private void updateStressModeChips() {
         if (gpuOnlyChip == null || cpuOnlyChip == null || dualBurnChip == null) return;
-        Motion.tint(gpuOnlyChip, stressMode == MODE_GPU ? DARK : 0xffe9efe8, stressMode == MODE_GPU ? WHITE : INK);
-        Motion.tint(cpuOnlyChip, stressMode == MODE_CPU ? DARK : 0xffe9efe8, stressMode == MODE_CPU ? WHITE : INK);
-        Motion.tint(dualBurnChip, stressMode == MODE_DUAL ? DARK : 0xffe9efe8, stressMode == MODE_DUAL ? WHITE : INK);
+        stressRail.action=busy||!ready?null:this::selectStressMode;
+        stressRail.select(stressMode,stressMode!=stressRail.index);
         gpuOnlyChip.setAlpha(busy ? 0.55f : 1f);
         cpuOnlyChip.setAlpha(busy ? 0.55f : 1f);
         dualBurnChip.setAlpha(busy ? 0.55f : 1f);

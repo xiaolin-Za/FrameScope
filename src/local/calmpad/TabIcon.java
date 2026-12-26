@@ -19,6 +19,7 @@ class TabIcon extends View{
   activeAnim=next;next.start();
  }
  protected void onDraw(Canvas c){
+  if(main.navStyle!=0&&target>=0)return;
   float u=getResources().getDisplayMetrics().density;boolean compact=getWidth()/u<64;
   float w=getWidth()/u,h=getHeight()/u;
   c.save();c.scale(u,u);
