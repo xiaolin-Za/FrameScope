@@ -144,6 +144,7 @@ public class GpuLabActivity extends RefreshActivity {
     private final ArrayList<Record> records = new ArrayList<>();
 
     private SharedPreferences prefs;
+    private AdaptiveMetrics metrics;
     private GpuEngine engine;
     private volatile boolean destroyed;
     private volatile boolean telemetryRunning;
@@ -384,6 +385,7 @@ public class GpuLabActivity extends RefreshActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        metrics=AdaptiveMetrics.of(this);
         destroyed = false;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(BG);
@@ -547,7 +549,7 @@ public class GpuLabActivity extends RefreshActivity {
 
     /** Phones use a single readable stack in portrait; tablets keep the two-column lab. */
     private boolean phoneLayout() {
-        return getResources().getConfiguration().screenWidthDp < 700;
+        return metrics.widthDp < 700;
     }
 
     private void add(LinearLayout parent, View child, int width, int height, float weight) {
@@ -585,9 +587,9 @@ public class GpuLabActivity extends RefreshActivity {
         scroll.setClipToPadding(true);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOnApplyWindowInsetsListener((view, insets) -> {
-            int top = insets.getInsets(android.view.WindowInsets.Type.systemBars()
-                    | android.view.WindowInsets.Type.displayCutout()).top;
-            int bottom = insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom;
+            android.graphics.Insets safe=AdaptiveMetrics.insetsOf(insets,false);
+            int top = safe.top;
+            int bottom = safe.bottom;
             view.setPadding(dp(22), top + dp(6), dp(22), bottom + dp(18));
             return insets;
         });
@@ -1688,7 +1690,7 @@ public class GpuLabActivity extends RefreshActivity {
         if (!perfRequestOptIn || perfHeld || perfReleasing) return;
         IBridge api = bridge;
         if (api == null) {
-            perfError = "请求失败：Shizuku 未连接";
+            perfError = "请求失败：内置 Root 或 Shizuku 未连接";
             updatePerformanceUi();
             return;
         }
@@ -1714,7 +1716,7 @@ public class GpuLabActivity extends RefreshActivity {
             boolean ok = false;
             String error = null;
             try {
-                if (api == null) throw new IOException("Shizuku 未连接");
+                if (api == null) throw new IOException("内置 Root 或 Shizuku 未连接");
                 String reply = api.call(29, "false", 0);
                 if (!"OK".equals(reply)) throw new IOException(reply == null ? "系统未确认" : reply);
                 ok = true;
@@ -2716,9 +2718,10 @@ public class GpuLabActivity extends RefreshActivity {
         hint = "本机 CPU / GPU 等能耗通道均返回 0，无法精确拆分到各部件。" + hint;
         if (t.unitCalibrated) hint = "已校准 MagicOS 的 mA 上报。" + hint;
         powerHintVal.setText(hint);
+        String backend = bridge == null ? "内置 Root / Shizuku" : bridge == Main.rootBackend ? "内置 Root" : "Shizuku";
         telemetrySource.setText(t.atMs == 0 ? "数据等待中…"
-                : !t.hasBridge ? "仅电池 · Shizuku 未连接"
-                : t.unitCalibrated ? "Shizuku · 已校准" : "Shizuku 遥测");
+                : !t.hasBridge ? "仅电池 · " + backend + " 未连接"
+                : t.unitCalibrated ? backend + " · 已校准" : backend + " 遥测");
         telemetrySource.setTextColor(t.hasBridge ? 0xffa9e9d5 : 0xffffc09a);
         updatePerformanceUi();
     }

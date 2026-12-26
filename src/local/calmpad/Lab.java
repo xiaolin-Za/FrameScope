@@ -115,7 +115,7 @@ class Lab {
  void home(){
   if(this==a.lab&&a.labIndex!=0&&a.page==5){a.openLab(0);return;}
   clear();atHome=true;LinearLayout head=card(root);LinearLayout bar=row(head);
-  boolean phone=a.getResources().getConfiguration().screenWidthDp<520;
+  boolean phone=a.metrics.widthDp<520;
   a.add(bar,a.txt("监测工作台",phone?21:22,INK,true),0,phone?38:50,1,phone?2:6);
   boolean rec=FloatMeter.instance!=null&&FloatMeter.instance.file!=null;
   if(phone){
@@ -129,7 +129,7 @@ class Lab {
    btn(bar,"历史记录",false,this::records);
   }
   txt(head,"拖动调整位置，松手靠近左右边缘会自动贴边；轻点三环折叠 / 展开，长按悬浮条开始或结束录制。双击三环栏只关闭三环，双击帧率椭圆只关闭椭圆，互不影响；也可在下方重新打开。帧率椭圆单击开始或结束录制。录制会在本机保存前台应用包名和性能数据；锁屏暂停采样，关闭悬浮窗自动保存。",13,false);
-  LinearLayout body=a.getResources().getConfiguration().screenWidthDp>=780?row(root):root;
+  LinearLayout body=a.metrics.widthDp>=780?row(root):root;
   LinearLayout left=card(body),right=card(body);
   txt(left,"悬浮窗",19,true);LinearLayout presets=row(left);
   btn(presets,"负载",false,()->preset(Sample.DEFAULT,false));btn(presets,"迷你条",false,()->{prefs.edit().putBoolean("compact",true).apply();change();home();});btn(presets,"温度",false,()->preset(448L|(1L<<33),false));btn(presets,"帧率",false,()->preset(1|4096|2048,false));
@@ -175,7 +175,7 @@ class Lab {
   btn(head,"恢复默认（关闭全部告警）",false,()->{ThermalAlerts.resetDefaults(prefs);refresh[0].run();a.toast("已恢复默认并关闭全部温度告警");});
   final LinearLayout sensors=a.box(false);
   sensors.setGravity(Gravity.TOP);
-  boolean wide=a.getResources().getConfiguration().screenWidthDp>=900;
+  boolean wide=a.metrics.widthDp>=900;
   if(wide)a.add(root,sensors,-1,-2,0,0);
   for(int k=0;k<3;k++){
    final int id=ids[k];
@@ -441,7 +441,7 @@ class Lab {
  void batteryHero(BatteryGauge.Reading r){
   LinearLayout hero=batteryCard(root);txt(hero,"当前电池  ·  实时",19,true);
   LinearLayout body=a.box(false);a.add(hero,body,-1,-2,0,0);
-  boolean wide=a.getResources().getConfiguration().screenWidthDp>=780;
+  boolean wide=a.metrics.widthDp>=780;
   liveRing=new BatteryRingView(a,r);a.add(body,liveRing,136,136,0,2);
   LinearLayout info=a.box(true);a.add(body,info,0,136,1f,4);
   boolean charging=Double.isFinite(r.chargeW)&&r.chargeW>0,discharging=Double.isFinite(r.dischargeW)&&r.dischargeW>0;
@@ -470,7 +470,7 @@ class Lab {
  void renderBatteryHistory(BatteryHistory h,ArrayList<BatteryHistory.ChargeSession> sessions){
   a.add(root,a.txt("录制累计",21,INK,true),-1,-2,0,6);
   txt(root,h.files==0?"还没有录制或自动充电记录。插电开始正向充电后会自动记录，也可以手动录制性能数据。":"共 "+h.files+" 份记录（手动录制 + 自动充电）· "+h.usedFiles+" 份含有效电池电流样本 · "+h.autoUsedFiles+" / "+h.autoFiles+" 段自动充电已计入累计。",13,false);
-  boolean two=a.getResources().getConfiguration().screenWidthDp>=520;
+  boolean two=a.metrics.widthDp>=520;
   LinearLayout tiles=two?row(root):root;if(two)tiles.setGravity(Gravity.TOP);
   batteryTile(tiles,h.charge,true,two);batteryTile(tiles,h.discharge,false,two);
   renderChargeSessions(sessions);
@@ -610,7 +610,7 @@ class Lab {
   TextView badge=a.txt(charging?"充":"放",17,charging?-1:0xff4a2414,true);badge.setGravity(Gravity.CENTER);badge.setBackground(a.shape(charging?DARK:0xffffb77f,12));a.add(title,badge,36,36,0,0);
   a.add(title,a.txt(charging?"充电":"放电",21,INK,true),0,-2,1,4);
   a.add(title,a.txt(charging?"累计充入":"累计消耗",12,accent,true),-2,-2,0,0);
-  if(a.getResources().getConfiguration().screenWidthDp>=900){
+  if(a.metrics.widthDp>=900){
    LinearLayout content=a.box(false);content.setGravity(Gravity.TOP);a.add(t,content,-1,-2,0,2);
    LinearLayout left=a.box(true),right=a.box(true);left.setGravity(Gravity.TOP);right.setGravity(Gravity.TOP);
    a.add(content,left,0,-2,.9f,0);a.add(content,right,0,-2,1.15f,8);

@@ -228,7 +228,7 @@ final class Board extends View{
    c.save();c.translate(386,712);c.scale(.86f,1.32f);c.translate(-765,-257);graphics();c.restore();
    c.save();c.translate(8,1022);c.scale(1.75f,1.1f);c.translate(-765,-497);device();c.restore();
   }else{memoryPanel();graphics();device();}
-  if(a.api==null){box(8,6,748,373,26,0xff103e3b);mid("连接 Shizuku 查看实时数据",378,160,26,sea,true);mid(a.status.getText().toString()+"  ›",378,214,18,-1,false);}
+  if(a.api==null){box(8,6,748,373,26,0xff103e3b);mid(Main.rootStarting||Main.rootBackend.isActive()?"连接内置 Root 查看实时数据":"连接内置 Root 或 Shizuku 查看实时数据",378,160,26,sea,true);mid(a.status.getText().toString()+"  ›",378,214,18,-1,false);}
   c.restore();
  }
  float x0,y0;

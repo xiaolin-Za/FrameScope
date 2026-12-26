@@ -58,6 +58,7 @@ public final class RemoteHostActivity extends RefreshActivity {
     private volatile boolean connected = false;
     private volatile Socket socket;
     private int sampleCount = 0;
+    private AdaptiveMetrics metrics;
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
@@ -110,6 +111,7 @@ public final class RemoteHostActivity extends RefreshActivity {
 
     @Override protected void onCreate(Bundle bundle) {
         super.onCreate(bundle);
+        metrics=AdaptiveMetrics.of(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(Main.BG);
@@ -118,10 +120,9 @@ public final class RemoteHostActivity extends RefreshActivity {
         scroll.addView(root);
         root.setOnApplyWindowInsetsListener((v, in) -> {
             WindowInsets i = in;
-            int bars = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()).left;
-            v.setPadding(dp(18) + bars, dp(12) + i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()).top,
-                    dp(18) + i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()).right,
-                    dp(24) + i.getInsets(WindowInsets.Type.systemBars()).bottom);
+            android.graphics.Insets safe = AdaptiveMetrics.insetsOf(i,false);
+            v.setPadding(dp(18) + safe.left, dp(12) + safe.top,
+                    dp(18) + safe.right, dp(24) + safe.bottom);
             return i;
         });
 
@@ -225,7 +226,7 @@ public final class RemoteHostActivity extends RefreshActivity {
                 "前台应用内存", "后台应用进程"};
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
-        int screen = getResources().getConfiguration().screenWidthDp;
+        int screen = metrics.widthDp;
         int cols = screen >= 720 ? 5 : screen >= 420 ? 3 : 2;
         for (int i = 0; i < titles.length; i += cols) {
             LinearLayout row = new LinearLayout(this);

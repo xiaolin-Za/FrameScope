@@ -7,10 +7,24 @@ import android.os.Binder;
 
 public final class Bridge extends IBridge.Stub {
  static final String OP="RUN_ANY_IN_BACKGROUND";
+ private static final ThreadLocal<Boolean> ROOT_CALL=new ThreadLocal<>();
+ static volatile String rootSu="/system/bin/su";
+ static volatile boolean rootMountMaster=true;
  public Bridge(){}
  public void destroy(){System.exit(0);}
+ static boolean privileged(){return android.os.Process.myUid()==2000||Boolean.TRUE.equals(ROOT_CALL.get());}
+ static String shellQuote(String s){return "'"+s.replace("'","'\\''")+"'";}
  static String exec(String...args)throws Exception{
-  Process p=new ProcessBuilder(args).redirectErrorStream(true).start();
+  ProcessBuilder pb;
+  boolean asRoot=Boolean.TRUE.equals(ROOT_CALL.get());
+  if(asRoot){
+   String su=rootSu;if(su==null)throw new IOException("未找到 Root 授权程序");
+   StringBuilder cmd=new StringBuilder();
+   for(String arg:args){if(cmd.length()>0)cmd.append(' ');cmd.append(shellQuote(arg));}
+   List<String> argv=new ArrayList<>();argv.add(su);if(rootMountMaster)argv.add("-M");argv.add("-c");argv.add(cmd.toString());
+   pb=new ProcessBuilder(argv);
+  }else pb=new ProcessBuilder(args);
+  Process p=pb.redirectErrorStream(true).start();
   FutureTask<String> ft=new FutureTask<>(()->{
    BufferedReader in=new BufferedReader(new InputStreamReader(p.getInputStream()));
    StringBuilder b=new StringBuilder();String s;
@@ -117,16 +131,25 @@ public final class Bridge extends IBridge.Stub {
  static String deviceSnapshot()throws Exception{return deviceSnapshot(true);}
  static String deviceSnapshot(boolean tasks)throws Exception{
   StringBuilder out=new StringBuilder();
-  try(BufferedReader in=new BufferedReader(new FileReader("/proc/stat"))){
-   for(int j=0;j<=8;j++){String s=in.readLine();if(s==null||!s.startsWith("cpu"))break;out.append(s).append('\n');}
+  boolean asRoot=Boolean.TRUE.equals(ROOT_CALL.get());
+  if(asRoot){
+   for(String s:exec("head","-n","9","/proc/stat").split("\n"))if(s.startsWith("cpu"))out.append(s).append('\n');
+  }else{
+   try(BufferedReader in=new BufferedReader(new FileReader("/proc/stat"))){
+    for(int j=0;j<=8;j++){String s=in.readLine();if(s==null||!s.startsWith("cpu"))break;out.append(s).append('\n');}
+   }
   }
   for(int k=0;k<8;k++){
    String dir="/sys/devices/system/cpu/cpu"+k+"/cpufreq/";
    out.append("freq ").append(k).append(" ").append(line(dir+"scaling_cur_freq")).append(" ").append(line(dir+"scaling_min_freq")).append(" ").append(line(dir+"scaling_max_freq")).append('\n');
   }
   out.append("gpu ").append(line("/sys/class/kgsl/kgsl-3d0/gpubusy")).append('\n');
-  try(BufferedReader r=new BufferedReader(new FileReader("/proc/meminfo"))){
-   String s;while((s=r.readLine())!=null)if(s.startsWith("Swap")||s.startsWith("Mem"))out.append(s).append('\n');
+  if(asRoot){
+   for(String s:exec("cat","/proc/meminfo").split("\n"))if(s.startsWith("Swap")||s.startsWith("Mem"))out.append(s).append('\n');
+  }else{
+   try(BufferedReader r=new BufferedReader(new FileReader("/proc/meminfo"))){
+    String s;while((s=r.readLine())!=null)if(s.startsWith("Swap")||s.startsWith("Mem"))out.append(s).append('\n');
+   }
   }
   String t=exec("dumpsys","thermalservice");
   Matcher status=Pattern.compile("Thermal Status:\\s*(\\d+)").matcher(t);
@@ -143,9 +166,11 @@ public final class Bridge extends IBridge.Stub {
 
  static boolean cache;
  static String line(String path){
+  if(Boolean.TRUE.equals(ROOT_CALL.get()))try{return exec("head","-n","1",path);}catch(Exception e){return "-";}
   try(BufferedReader r=new BufferedReader(new FileReader(path))){return r.readLine();}catch(Exception e){return "-";}
  }
  static String sample(){
+  if(Boolean.TRUE.equals(ROOT_CALL.get()))return rootSample();
   String p="/sys/devices/system/cpu/cpufreq/";
   StringBuilder freqs=new StringBuilder();
   for(int j=0;j<16;j++){
@@ -157,6 +182,20 @@ public final class Bridge extends IBridge.Stub {
    String s;while((s=r.readLine())!=null)if(s.matches("^(SwapTotal|SwapFree|Cached|MemAvailable):.*"))info.append(s).append(" ");
   }catch(Exception ignored){}
   return line("/proc/stat")+"\n"+freqs+"\n"+info;
+ }
+ static String rootSample(){
+  String p="/sys/devices/system/cpu/cpufreq/";
+  StringBuilder freqs=new StringBuilder();
+  for(int j=0;j<16;j++){
+   String v=line(p+"policy"+j+"/scaling_cur_freq");
+   if(!"-".equals(v))freqs.append(v).append(" ");
+  }
+  StringBuilder info=new StringBuilder();
+  try{
+   for(String s:exec("cat","/proc/meminfo").split("\n"))if(s.matches("^(SwapTotal|SwapFree|Cached|MemAvailable):.*"))info.append(s).append(' ');
+  }catch(Exception ignored){}
+  String stat=line("/proc/stat");
+  return stat+"\n"+freqs+"\n"+info.toString().trim();
  }
  /** Cumulative per-UID rx+tx bytes from the system's compact TrafficStats map. */
  static String networkUidBytes()throws Exception{
@@ -184,6 +223,12 @@ public final class Bridge extends IBridge.Stub {
   }
   return out.toString();
  }
+ /** Run one whitelisted Bridge action as root, then clear root mode on this thread. */
+ public String callAsRoot(int action,String pkg,int uid){
+  if(Boolean.TRUE.equals(ROOT_CALL.get()))return call(action,pkg,uid);
+  ROOT_CALL.set(Boolean.TRUE);
+  try{return call(action,pkg,uid);}finally{ROOT_CALL.remove();}
+ }
  public String call(int action,String pkg,int uid){
   if(action==20)return compilePackage(pkg,uid);
   synchronized(this){return callLocked(action,pkg,uid);}
@@ -194,7 +239,7 @@ public final class Bridge extends IBridge.Stub {
   */
  private String compilePackage(String pkg,int uid){
   try{
-   if(android.os.Process.myUid()!=2000)return "仅支持 ADB 模式";
+   if(!privileged())return "仅支持 ADB 模式";
    if(uid<10000||uid>19999||!pkg.matches("[a-zA-Z][a-zA-Z0-9_.]+")||pkg.equals("local.calmpad")||pkg.equals("moe.shizuku.privileged.api"))return "受保护";
    String list=exec("pm","list","packages","-3","-U","--user","0","--uid",String.valueOf(uid));
    if(!list.equals("package:"+pkg+" uid:"+uid))return "包名变化或共享 UID";
@@ -204,11 +249,11 @@ public final class Bridge extends IBridge.Stub {
    // what keeps telemetry responsive during forced compilation.
    String r=exec("pm","compile","-f","-m","speed",pkg);
    return r.contains("Success")?"OK":"系统未确认编译结果";
-  }catch(Exception e){return "操作未确认，请刷新检查";}
+ }catch(Exception e){return "操作未确认，请刷新检查";}
  }
  private synchronized String callLocked(int action,String pkg,int uid){
   try{
-   if(android.os.Process.myUid()!=2000)return "仅支持 ADB 模式";
+   if(!privileged())return "仅支持 ADB 模式";
     if(action==14){
      FrameStats fs=frameStats();
      String f=Double.isFinite(fs.fps)?String.format(Locale.US,"%.2f",fs.fps):"-";
@@ -268,6 +313,6 @@ public final class Bridge extends IBridge.Stub {
     return now.equals(next)||(action!=4&&now.matches("default|allow"))?"OK":"请核对系统策略";
    }
    return "不支持";
-  }catch(Exception e){return "操作未确认，请刷新检查";}
+   }catch(Exception e){return "操作未确认，请刷新检查";}
  }
 }

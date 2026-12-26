@@ -29,7 +29,7 @@ public class Main extends RefreshActivity {
  File readyUpdateFile;
  boolean awaitingInstallPermission;
  static final long UPDATE_CHECK_INTERVAL_MS=24L*60*60*1000;
- final Runnable follow=new Runnable(){public void run(){if(!live||isDestroyed())return;lab.updateLabels();if(previousActive!=FloatMeter.active){previousActive=FloatMeter.active;syncFloat();}status.postDelayed(this,750);}};
+  final Runnable follow=new Runnable(){public void run(){if(!live||isDestroyed())return;lab.updateLabels();if(previousActive!=FloatMeter.active){previousActive=FloatMeter.active;syncFloat();}status.postDelayed(this,750);}};
  Lab lab;boolean requestRecording;
  static final int DARK=0xff09685e,INK=0xff193b38,SOFT=0xff526760,MINT=0xffcce9dd,BG=0xfff0f2ed,WHITE=0xfffdfefb;
  static final int HOT_CPU_BG=0xffffe3bf,HOT_CPU_INK=0xff88440f,HOT_MEM_BG=0xffe1e5ff,HOT_MEM_INK=0xff3e4b96,HOT_NET_BG=0xffcceff0,HOT_NET_INK=0xff0a6570;
@@ -41,6 +41,7 @@ public class Main extends RefreshActivity {
  ArrayList<Item> all=new ArrayList<>(), shown=new ArrayList<>();
  Set<String> chosen=new HashSet<>();
   SharedPreferences pref;
+  AdaptiveMetrics metrics;
   ExecutorService worker=Executors.newSingleThreadExecutor();
   static final ExecutorService compileWorker=Executors.newSingleThreadExecutor();
   // Compilation is owned by the process, not by one Activity instance: a
@@ -62,6 +63,8 @@ public class Main extends RefreshActivity {
   // Owned by this process, not by one Activity instance: rotation recreates
   // Main/GpuLabActivity but must not tear down the Shizuku user service.
   static volatile IBridge api;
+  static final RootBackend rootBackend=new RootBackend();
+  static volatile boolean rootStarting;
   static boolean binding;
   boolean busy,retried;
  int tab;
@@ -89,14 +92,37 @@ public class Main extends RefreshActivity {
  void report(String title,String msg){if(!isDestroyed()&&!isFinishing())new AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton("知道了",null).show();}
  Shizuku.OnBinderReceivedListener arrived=()->runOnUiThread(()->connect(false));
  Shizuku.OnRequestPermissionResultListener permit=(code,grant)->runOnUiThread(()->connect(false));
-  Shizuku.OnBinderDeadListener died=()->runOnUiThread(()->{api=null;binding=false;GpuLabActivity.bridge=null;Main current=ui;if(current!=null&&!current.isDestroyed())current.status.setText("连接已断开 · 重连");});
+   Shizuku.OnBinderDeadListener died=()->runOnUiThread(()->{if(api==rootBackend)return;api=null;binding=false;GpuLabActivity.bridge=null;Main current=ui;if(current!=null&&!current.isDestroyed())current.status.setText("连接已断开 · 重连");});
   ServiceConnection conn=new ServiceConnection(){
-   public void onServiceConnected(ComponentName n,IBinder b){api=IBridge.Stub.asInterface(b);GpuLabActivity.bridge=api;binding=false;Main current=ui;if(current!=null&&!current.isDestroyed()){current.status.setText("●  ADB 已连接");if(current.page==0)current.board.update();current.refresh();}}
-   public void onServiceDisconnected(ComponentName n){api=null;binding=false;GpuLabActivity.bridge=null;Main current=ui;if(current!=null&&!current.isDestroyed())current.status.setText("点击重新连接");}
- };
- Shizuku.UserServiceArgs args;
- void connect(boolean ask){
-  try{
+    public void onServiceConnected(ComponentName n,IBinder b){if(rootBackend.isActive())return;api=IBridge.Stub.asInterface(b);GpuLabActivity.bridge=api;binding=false;Main current=ui;if(current!=null&&!current.isDestroyed()){current.status.setText("●  ADB 已连接");if(current.page==0)current.board.update();current.refresh();}}
+    public void onServiceDisconnected(ComponentName n){if(api==rootBackend)return;api=null;binding=false;GpuLabActivity.bridge=null;Main current=ui;if(current!=null&&!current.isDestroyed())current.status.setText("点击重新连接");}
+  };
+  Shizuku.UserServiceArgs args;
+  void connect(boolean ask){
+   if(api==rootBackend){status.setText("●  内置 Root");GpuLabActivity.bridge=api;refresh();return;}
+   if(api!=null){connectShizuku(ask);return;}
+   if(rootBackend.isActive()){
+    api=rootBackend;binding=false;GpuLabActivity.bridge=api;status.setText("●  内置 Root");refresh();return;
+   }
+   if(rootStarting){status.setText("等待内置 Root 授权…");return;}
+   rootStarting=true;status.setText("请求内置 Root…");
+   worker.execute(()->{
+    boolean ok=rootBackend.activate();
+    runOnUiThread(()->{
+     rootStarting=false;Main current=ui;
+     if(ok){
+      api=rootBackend;binding=false;GpuLabActivity.bridge=api;
+      if(current!=null&&!current.isDestroyed()){
+       current.status.setText("●  内置 Root");if(current.page==0)current.board.update();
+       current.refreshWhenIdle(20);
+       if(ask)current.toast("已启用内置 Root");
+      }
+     }else if(current!=null&&!current.isDestroyed())current.connectShizuku(ask);
+    });
+   });
+  }
+  void connectShizuku(boolean ask){
+   try{
    if(api!=null){status.setText("●  ADB 已连接");GpuLabActivity.bridge=api;refresh();return;}
    if(!Shizuku.pingBinder()){status.setText("启动 Shizuku");if(ask){Intent i=getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");if(i!=null)startActivity(i);else toast("请先安装 Shizuku");}return;}
    if(Shizuku.checkSelfPermission()!=0){status.setText("授权 Shizuku");if(ask)Shizuku.requestPermission(8);return;}
@@ -110,15 +136,15 @@ public class Main extends RefreshActivity {
   cancelUpdateDownload(false);
   if(ui==this)ui=null;
   Shizuku.removeBinderReceivedListener(arrived);Shizuku.removeRequestPermissionResultListener(permit);Shizuku.removeBinderDeadListener(died);
-   if(!isChangingConfigurations()&&!busy&&!compileActive&&api!=null&&!FloatMeter.active){
-    try{Shizuku.unbindUserService(args,conn,true);}catch(Exception ignored){}
+    if(!isChangingConfigurations()&&!busy&&!compileActive&&api!=null&&!FloatMeter.active){
+    if(api!=rootBackend)try{Shizuku.unbindUserService(args,conn,true);}catch(Exception ignored){}
     if(GpuLabActivity.bridge==api)GpuLabActivity.bridge=null;
     api=null;binding=false;
    }
   worker.shutdown();status.removeCallbacks(follow);super.onDestroy();
  }
- public void onCreate(Bundle b){
-  super.onCreate(b);ui=this;pref=getSharedPreferences("rules",0);int initialPage=pref.getInt("last_page",0);
+  public void onCreate(Bundle b){
+   super.onCreate(b);metrics=AdaptiveMetrics.of(this);ui=this;pref=getSharedPreferences("rules",0);int initialPage=pref.getInt("last_page",0);
   if(!pref.getBoolean("hud_three_ring_v2",false)){
    pref.edit().putBoolean("compact",true).putBoolean("fps_window",true).putInt("scale",80).remove("fps_scale").putBoolean("hud_three_ring_v2",true).apply();
   }
@@ -126,20 +152,20 @@ public class Main extends RefreshActivity {
   if(!pref.getBoolean("hud_scene_transparent_v1",false)){
    pref.edit().putInt("opacity",75).putBoolean("hud_window",true).putBoolean("fps_window",true).putBoolean("hud_scene_transparent_v1",true).apply();
   }
-  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(67);
+  args=new Shizuku.UserServiceArgs(new ComponentName(this,Bridge.class)).daemon(false).processNameSuffix("control").version(68);
   getWindow().getDecorView().setSystemUiVisibility(8208);
   LinearLayout root=box(true);root.setBackgroundColor(BG);
-  root.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
-  LinearLayout top=box(false);status=button("连接 Shizuku",DARK,-1,v->connect(true));
+   root.setOnApplyWindowInsetsListener((v,i)->{Insets a=AdaptiveMetrics.insetsOf(i,true);v.setPadding(a.left+d(12),a.top,a.right+d(12),a.bottom+d(5));return i;});
+  LinearLayout top=box(false);status=button("连接内置 Root / Shizuku",DARK,-1,v->connect(true));
   navStyle=Math.max(0,Math.min(3,pref.getInt(NavTrack.KEY,1)));
   navLabels=pref.getBoolean("nav_labels",true);
   String[] labels={"功能","概览","应用","进程","方案","监测","设置","记录"};
   int[] targets={6,0,1,2,3,5,-1,-2};
-  int widthDp=getResources().getConfiguration().screenWidthDp;
+   int widthDp=metrics.widthDp;
   boolean small=widthDp<1000;
   if(!small){
    ImageView logo=new ImageView(this);logo.setImageResource(getApplicationInfo().icon);logo.setBackground(shape(DARK,12));logo.setClipToOutline(true);
-   add(top,logo,38,38,0,7);add(top,txt("帧迹",24,INK,true),getResources().getConfiguration().screenWidthDp>880?115:60,50,0,3);
+    add(top,logo,38,38,0,7);add(top,txt("帧迹",24,INK,true),metrics.widthDp>880?115:60,50,0,3);
   }
   for(int n=0;n<labels.length;n++){
    int k=targets[n];
@@ -202,22 +228,22 @@ public class Main extends RefreshActivity {
   connect(false);refresh();
  }
  void layout(){
-  boolean wide=getResources().getConfiguration().screenWidthDp>=730;
+   boolean wide=metrics.widthDp>=730;
   body.removeAllViews();body.setOrientation(wide?0:1);
   ScrollView scroll=new ScrollView(this);if(side.getParent()!=null)((ViewGroup)side.getParent()).removeView(side);scroll.addView(side);
   add(body,main,wide?0:-1,wide?-1:0,1,4);
-  add(body,scroll,wide?347:-1,wide?-1:Math.min(265,getResources().getConfiguration().screenHeightDp/3),0,3);
+   add(body,scroll,wide?347:-1,wide?-1:Math.min(265,metrics.heightDp/3),0,3);
  }
  @Override protected void onSaveInstanceState(Bundle out){out.putInt("frame_page",page);super.onSaveInstanceState(out);}
- void help(){report("使用说明","先启动 Shizuku 的 ADB 模式并授权，重启后通常需要重新启动服务。\n\n应用页支持按状态筛选、按占用或名称排序；全选只覆盖当前筛选内未保护的第三方应用。「保护」可把应用排除出清理、强停等破坏性批量操作，关键组件自动受保护。轻点应用多选，长按打开系统详情。点行内「保活」可为指定应用申请后台保活，新的「保活名单」筛选可直接查看；保活是逐应用的主动操作，不受「保护」标记阻止。\n\n「一键清理」会自动列出运行中且未保护的应用，确认后只请求释放内存（am kill），不强行停止，也不会动系统进程。\n\n限制后台通过系统 AppOps 持续生效，可能延迟通知。恢复限制只撤销本工具保存过的策略。卸载或清除帧迹数据前请先恢复。\n\n「后台保活」会为指定应用允许后台运行并加入系统电池优化（Doze）白名单。如果应用原本由帧迹「限制后台」，保活会替代这项限制；取消保活会移除帧迹添加的白名单、恢复后台策略，并保留可恢复的原限制记录。保活前系统已有的白名单不会被移除。荣耀的「应用启动管理」和厂商省电策略独立于这两项；可从保活确认框进入系统启动管理，进一步允许自启动和后台活动。没有 Root，无法保证应用永不被系统回收。\n\n「强制编译」在功能中心的应用与系统分组打开，也可从功能中心搜索。清单列出除输入法、桌面、共享 UID 等关键组件外的第三方应用，支持多选、「全选 / 清空」；受保护但非关键的应用也可以编译。确认后逐个执行 ART speed 编译，并跳到应用页显示进度。编译会影响后续启动速度，不清数据、不强停，但可能耗时、占用存储并发热，请保持供电。\n\n释放内存请求系统回收可安全结束的进程，系统可能保留重要进程。强停可能中断任务。清缓存只清理存储缓存，无法恢复。\n\n算力测试的一轮体检完成后会按五项实测生成「帧迹算力分」，并同时显示、保存「本次」和「最高」分数；原始成绩和算力分写入测试档案，重启应用仍可查看最近 20 条中的最近 4 条。算力分只用于一轮体检，烤机采用自定义内核和时长，不混入综合分。一轮体检目前仍执行五项；3D 渲染「潮汐环站」独立计分。稳定烤机可选 30 / 60 / 180 秒、自定义 5–3600 秒或永续模式；永续会持续运行到手动停止。\n\n进程页可按全部、应用、系统、受保护筛选，点击列头按进程、CPU、内存或 PID 排序。点击进程查看父子关系和同应用进程组；系统进程只读，强停整组前会再次确认。RSS 是驻留内存之和，共享页可能重复计算。");}
+ void help(){report("使用说明","连接方式：优先使用内置 Root（首次需在 SukiSU 等 Root 管理器为帧迹授予超级用户；临时 Root 在完整重启后失效，重新激活后打开帧迹即可），没有可用 Root 时回退 Shizuku ADB 模式并授权。\n\n应用页支持按状态筛选、按占用或名称排序；全选只覆盖当前筛选内未保护的第三方应用。「保护」可把应用排除出清理、强停等破坏性批量操作，关键组件自动受保护。轻点应用多选，长按打开系统详情。点行内「保活」可为指定应用申请后台保活，新的「保活名单」筛选可直接查看；保活是逐应用的主动操作，不受「保护」标记阻止。\n\n「一键清理」会自动列出运行中且未保护的应用，确认后只请求释放内存（am kill），不强行停止，也不会动系统进程。\n\n限制后台通过系统 AppOps 持续生效，可能延迟通知。恢复限制只撤销本工具保存过的策略。卸载或清除帧迹数据前请先恢复。\n\n「后台保活」会为指定应用允许后台运行并加入系统电池优化（Doze）白名单。如果应用原本由帧迹「限制后台」，保活会替代这项限制；取消保活会移除帧迹添加的白名单、恢复后台策略，并保留可恢复的原限制记录。保活前系统已有的白名单不会被移除。荣耀的「应用启动管理」和厂商省电策略独立于这两项；可从保活确认框进入系统启动管理，进一步允许自启动和后台活动。没有 Root，无法保证应用永不被系统回收。\n\n「强制编译」在功能中心的应用与系统分组打开，也可从功能中心搜索。清单列出除输入法、桌面、共享 UID 等关键组件外的第三方应用，支持多选、「全选 / 清空」；受保护但非关键的应用也可以编译。确认后逐个执行 ART speed 编译，并跳到应用页显示进度。编译会影响后续启动速度，不清数据、不强停，但可能耗时、占用存储并发热，请保持供电。\n\n释放内存请求系统回收可安全结束的进程，系统可能保留重要进程。强停可能中断任务。清缓存只清理存储缓存，无法恢复。\n\n算力测试的一轮体检完成后会按五项实测生成「帧迹算力分」，并同时显示、保存「本次」和「最高」分数；原始成绩和算力分写入测试档案，重启应用仍可查看最近 20 条中的最近 4 条。算力分只用于一轮体检，烤机采用自定义内核和时长，不混入综合分。一轮体检目前仍执行五项；3D 渲染「潮汐环站」独立计分。稳定烤机可选 30 / 60 / 180 秒、自定义 5–3600 秒或永续模式；永续会持续运行到手动停止。\n\n进程页可按全部、应用、系统、受保护筛选，点击列头按进程、CPU、内存或 PID 排序。点击进程查看父子关系和同应用进程组；系统进程只读，强停整组前会再次确认。RSS 是驻留内存之和，共享页可能重复计算。");}
 
  void memory(){
   ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(info);
   mem.setText(String.format(Locale.US,"%.2f GB",info.availMem/1073741824.));
   detail.setText(String.format(Locale.US,"共 %.2f GB   ·   %s",info.totalMem/1073741824.,info.lowMemory?"内存偏低":"内存正常"));
  }
- void refresh(){
-  if(busy)return;busy=true;memory();count.setText("正在读取应用列表…");update();
+  void refresh(){
+   if(busy)return;busy=true;memory();count.setText("正在读取应用列表…");update();
   IBridge remote=api;
   Set<String> critical=new HashSet<>(),vpn=new HashSet<>();
   for(InputMethodInfo m:getSystemService(InputMethodManager.class).getInputMethodList())critical.add(m.getPackageName());
@@ -264,14 +290,19 @@ public class Main extends RefreshActivity {
    });
   });
  }
- void update(){update(true);}
+  void refreshWhenIdle(int tries){
+   if(isDestroyed()||api!=rootBackend)return;
+   if(!busy){refresh();return;}
+   if(tries>0)compileUi.postDelayed(()->refreshWhenIdle(tries-1),180);
+  }
+  void update(){update(true);}
  void update(boolean notify){
   sceneGeneration=-1;
    int n=chosen.size();boolean locked=busy||compileActive;selected.setText(busy?"正在处理…":n==0?"先选择应用":"已选择 "+n+" 个应用");
   ArrayList<String> pick=new ArrayList<>();for(Item i:all)if(chosen.contains(i.p)&&pick.size()<3)pick.add(i.name);
   long usedKb=0;for(Item i:all)if(chosen.contains(i.p))usedKb+=i.rss;
   String size=usedKb>=1048576?fmt("%.2f GB",usedKb/1048576.):fmt("%.0f MB",usedKb/1024.);
-  guide.setText(api==null?"点右上角设置连接 Shizuku":all.isEmpty()?(busy?"正在读取应用列表…":"请点刷新读取应用列表"):n==0?(tab==4?"在「全部」中找应用，点行内「保活」即可加入；点「已保活」可取消。":tab==3?"保护名单中的应用不参与清理、强停等破坏性批量操作。":tab==2?"已限制名单可先恢复，再选择保活或其他操作。":tab==1?"轻点列表中的运行中应用，再选下方操作。":"想腾出运行内存？从「运行中」挑几个暂时不用的应用。"):(usedKb>0?"合计约 "+size+" · ":"")+TextUtils.join("、",pick)+(n>3?" 等":"")+"。点下方操作会先确认名单。");
+   guide.setText(api==null?(rootStarting||rootBackend.isActive()?"正在启用内置 Root…":"点右上角设置连接内置 Root 或 Shizuku"):all.isEmpty()?(busy?"正在读取应用列表…":"请点刷新读取应用列表"):n==0?(tab==4?"在「全部」中找应用，点行内「保活」即可加入；点「已保活」可取消。":tab==3?"保护名单中的应用不参与清理、强停等破坏性批量操作。":tab==2?"已限制名单可先恢复，再选择保活或其他操作。":tab==1?"轻点列表中的运行中应用，再选下方操作。":"想腾出运行内存？从「运行中」挑几个暂时不用的应用。"):(usedKb>0?"合计约 "+size+" · ":"")+TextUtils.join("、",pick)+(n>3?" 等":"")+"。点下方操作会先确认名单。");
   boolean anySaved=false;for(Item i:all)if(pref.contains(i.key())){anySaved=true;break;}
   for(int x=0;x<appActionViews.size();x++){
     int op=appActionOps.get(x);boolean usable=(op==5?(n>0||anySaved):n>0)&&!locked;
@@ -543,7 +574,7 @@ public class Main extends RefreshActivity {
   void startCompile(ArrayList<Item> batch){
    if(busy||compileActive||batch.isEmpty())return;
    IBridge remote=api;
-   if(remote==null){toast("请先连接 Shizuku");return;}
+   if(remote==null){toast("请先启用内置 Root 或连接 Shizuku");return;}
    final ArrayList<Item> picked=new ArrayList<>(batch);
    compileActive=true;compileStopRequested=false;
    compilePosition=1;compileTotal=picked.size();compileCurrent=picked.get(0).name;
@@ -669,7 +700,7 @@ public class Main extends RefreshActivity {
  boolean waitingOverlay;
  void startFloat(){
   if(FloatMeter.active){stopService(new Intent(this,FloatMeter.class));status.postDelayed(this::syncFloat,350);return;}
-  if(api==null){toast("请先连接 Shizuku");connect(true);return;}
+  if(api==null){toast("请先启用内置 Root 或连接 Shizuku");connect(true);return;}
   if(!Settings.canDrawOverlays(this)){
    new AlertDialog.Builder(this).setTitle("在其他应用上显示帧迹").setMessage("请在系统设置里找到「帧迹」，允许显示悬浮窗。返回后会开启监测。\n\n只读取性能指标和前台窗口标识，不录屏。点 × 可随时停止。").setPositiveButton("打开设置",(x,y)->{
     waitingOverlay=true;try{startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}catch(Exception e){waitingOverlay=false;toast("请在设置里搜索悬浮窗");}
@@ -778,7 +809,7 @@ public class Main extends RefreshActivity {
   TextView ln=txt("网络 高占用",11,HOT_NET_INK,true);ln.setGravity(Gravity.CENTER);ln.setBackground(shape(HOT_NET_BG,8));ln.setPadding(d(6),d(2),d(6),d(2));add(legend,ln,-2,-2,0,2);
   TextView note=txt("当前列表各类前 3 · 网络按 UID",10,SOFT,false);note.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);add(legend,note,0,-2,1,2);
   add(taskPage,legend,-1,-2,0,6);
-  procWide=getResources().getConfiguration().screenWidthDp>=760;
+   procWide=metrics.widthDp>=760;
   procSortKey=pref.getInt("proc_sort_key",0);procSortAsc=pref.getBoolean("proc_sort_asc",false);
   if(procSortKey<0||procSortKey>4||procSortKey==3){procSortKey=0;procSortAsc=false;}
   LinearLayout columns=box(false);columns.setBackground(shape(0xffe2ebe6,10));columns.setPadding(d(8),d(2),d(6),d(2));
@@ -872,7 +903,7 @@ public class Main extends RefreshActivity {
  }
  void loadProc(){
   if(procLoading)return;
-   if(api==null){taskCount.setText("请先连接 Shizuku，再点刷新");return;}
+   if(api==null){taskCount.setText("请先启用内置 Root 或连接 Shizuku，再点刷新");return;}
   procLoading=true;if(procs.isEmpty())taskCount.setText("正在读取进程快照…");
   final IBridge remote=api;
   worker.execute(()->{
@@ -940,7 +971,7 @@ public class Main extends RefreshActivity {
   for(Proc p:procs){Item i=owners.get(p.uid);if(i==null)systemCount++;else{appCount++;if(i.guard)guardCount++;}}
   procTabs[0].setText("全部 "+procs.size());procTabs[1].setText("应用 "+appCount);procTabs[2].setText("系统 "+systemCount);procTabs[3].setText("保护 "+guardCount);
   procRail.select(procTab,false);
-  if(api==null)taskCount.setText("请先连接 Shizuku，再点刷新");
+   if(api==null)taskCount.setText("请先启用内置 Root 或连接 Shizuku，再点刷新");
   else if(procs.isEmpty())taskCount.setText("尚未读取到进程，点刷新重试");
   else taskCount.setText("共 "+procs.size()+" 个进程   ·   当前 "+visible.size()+" 个");
  }
@@ -1271,7 +1302,7 @@ void chooseChartMotion(){
   String[] labels={"工作台","性能记录","电池统计","温度告警"};
   for(int i=0;i<4;i++){
    int id=i;TextView item=button(labels[i],BG,INK,v->openLab(id));
-   if(getResources().getConfiguration().screenWidthDp<520)item.setTextSize(12);
+   if(metrics.widthDp<520)item.setTextSize(12);
    add(labRail,item,0,39,1,2);
   }
   labRail.select(0,false);add(shell,labRail,-1,-2,0,2);

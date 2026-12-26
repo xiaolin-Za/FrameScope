@@ -22,9 +22,9 @@ final class FeatureHub extends ScrollView {
     FeatureHub(Main host) {
         super(host);
         a = host;
-        int w = a.getResources().getConfiguration().screenWidthDp;
-        int h = a.getResources().getConfiguration().screenHeightDp;
-        compact = Math.min(w, h) < 600;
+        AdaptiveMetrics metrics = a.metrics;
+        int w = metrics.widthDp;
+        compact = metrics.shortestDp < AdaptiveMetrics.WIDTH_COMPACT_MAX;
         compactColumns = w < 480 ? 4 : w < 720 ? 5 : 6;
         setFillViewport(true);
         setVerticalScrollBarEnabled(false);
@@ -158,7 +158,7 @@ final class FeatureHub extends ScrollView {
         add(heading, count, -2, -2, 0, 0, 0, 0, 0);
         add(root, heading, -1, -2, 0, 2, compact ? 14 : 20, 2, compact ? 6 : 10);
 
-        int columns = compact ? compactColumns : a.getResources().getConfiguration().screenWidthDp < 520 ? 1 : 2;
+        int columns = compact ? compactColumns : a.metrics.widthDp < 520 ? 1 : 2;
         for (int i = 0; i < section.items.length; i += columns) {
             LinearLayout row = a.box(false);
             row.setGravity(Gravity.TOP);

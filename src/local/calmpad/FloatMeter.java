@@ -125,7 +125,7 @@ public class FloatMeter extends Service {
   if(closed)return;
   if(!getSystemService(PowerManager.class).isInteractive()||getSystemService(KeyguardManager.class).isKeyguardLocked()){timer.postDelayed(loop,1500);return;}
   IBridge a=remote;
-  if(a==null||!a.asBinder().isBinderAlive()){Toast.makeText(this,"Shizuku 已断开，监测已停止",Toast.LENGTH_SHORT).show();stopSelf();return;}
+  if(a==null||!a.asBinder().isBinderAlive()){Toast.makeText(this,"特权连接已断开，监测已停止",Toast.LENGTH_SHORT).show();stopSelf();return;}
    boolean th=root.thread&&!root.mini,pr=root.proc&&!root.mini,frames=file!=null||prefs.getBoolean("fps_window",true)||(prefs.getLong("fields",Sample.DEFAULT)&4097L)!=0;
   long tick=SystemClock.elapsedRealtime();java.io.File current=file;
   pool.execute(()->{
