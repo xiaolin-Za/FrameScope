@@ -47,49 +47,49 @@ final class PhoneOverview extends ScrollView {
   }
   root.addView(cpu,new LinearLayout.LayoutParams(-1,-2));
   // CPU process ranking.
-  LinearLayout proc=card(0xfffdfefb,22,16,13);marginTop(proc,10);
-  LinearLayout ph=row();ph.addView(label("CPU 占用排行",18,0xff1d3534,true),new LinearLayout.LayoutParams(0,-2,1));
-  TextView all=label("全部进程 ›",12,0xff00776b,true);all.setOnClickListener(v->a.go(2));ph.addView(all);proc.addView(ph);gap(proc,7);
-  procEmpty=label("等待第二次采样…",12,0xff58706c,false);proc.addView(procEmpty,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout proc=card(AppTheme.tone(0xfffdfefb,0xff1b2827),22,16,13);marginTop(proc,10);
+  LinearLayout ph=row();ph.addView(label("CPU 占用排行",18,AppTheme.tone(0xff1d3534,0xffe9f6f2),true),new LinearLayout.LayoutParams(0,-2,1));
+  TextView all=label("全部进程 ›",12,AppTheme.tone(0xff00776b,0xff8debcc),true);all.setOnClickListener(v->a.go(2));ph.addView(all);proc.addView(ph);gap(proc,7);
+  procEmpty=label("等待第二次采样…",12,AppTheme.tone(0xff58706c,0xffacbfb9),false);proc.addView(procEmpty,new LinearLayout.LayoutParams(-1,-2));
   procRows=new LinearLayout(context);procRows.setOrientation(LinearLayout.VERTICAL);
   for(int j=0;j<5;j++){
-   LinearLayout r=row();TextView rank=label("0"+(j+1),12,j==0?0xffb64b2d:0xff58706c,true);r.addView(rank,new LinearLayout.LayoutParams(dp(28),-2));
-   procName[j]=label("",13,0xff1d3534,false);procName[j].setSingleLine(true);procName[j].setEllipsize(android.text.TextUtils.TruncateAt.END);r.addView(procName[j],new LinearLayout.LayoutParams(0,-2,1));
-   procPct[j]=label("",13,0xff1d3534,true);procPct[j].setGravity(Gravity.RIGHT);r.addView(procPct[j],new LinearLayout.LayoutParams(dp(58),-2));
+   LinearLayout r=row();TextView rank=label("0"+(j+1),12,j==0?AppTheme.tone(0xffb64b2d,0xffffc09b):AppTheme.tone(0xff58706c,0xffacbfb9),true);r.addView(rank,new LinearLayout.LayoutParams(dp(28),-2));
+   procName[j]=label("",13,AppTheme.tone(0xff1d3534,0xffe9f6f2),false);procName[j].setSingleLine(true);procName[j].setEllipsize(android.text.TextUtils.TruncateAt.END);r.addView(procName[j],new LinearLayout.LayoutParams(0,-2,1));
+   procPct[j]=label("",13,AppTheme.tone(0xff1d3534,0xffe9f6f2),true);procPct[j].setGravity(Gravity.RIGHT);r.addView(procPct[j],new LinearLayout.LayoutParams(dp(58),-2));
    procRows.addView(r,new LinearLayout.LayoutParams(-1,dp(29)));}
   proc.addView(procRows,new LinearLayout.LayoutParams(-1,-2));proc.setOnClickListener(v->a.go(2));
   root.addView(proc,new LinearLayout.LayoutParams(-1,-2));
   // Memory card.
-  LinearLayout mem=card(0xfffdfefb,22,16,13);marginTop(mem,10);
-  LinearLayout mh=row();mh.addView(label("可用内存",18,0xff1d3534,true),new LinearLayout.LayoutParams(0,-2,1));
-  TextView manage=label("管理应用 ›",12,0xff00776b,true);mh.addView(manage);mem.addView(mh);gap(mem,4);
-  LinearLayout mbig=row();memFree=label("—",28,0xff1d3534,true);mbig.addView(memFree);memTotal=label("",12,0xff58706c,false);memTotal.setGravity(Gravity.BOTTOM);LinearLayout.LayoutParams mt=new LinearLayout.LayoutParams(0,-2,1);mt.bottomMargin=dp(5);mt.leftMargin=dp(8);mbig.addView(memTotal,mt);mem.addView(mbig);gap(mem,5);
-  LinearLayout mu=row();mu.addView(label("物理内存已用",12,0xff58706c,false),new LinearLayout.LayoutParams(0,-2,1));memUse=label("—",12,0xff1d3534,true);mu.addView(memUse);mem.addView(mu);
-  memMeter=new Meter(context,0xffe8ede9);memMeter.setColor(0xff00776b);LinearLayout.LayoutParams ml=new LinearLayout.LayoutParams(-1,dp(6));ml.topMargin=dp(5);ml.bottomMargin=dp(10);mem.addView(memMeter,ml);
-  LinearLayout su=row();su.addView(label("交换空间已用",12,0xff58706c,false),new LinearLayout.LayoutParams(0,-2,1));swapUse=label("—",12,0xff1d3534,true);su.addView(swapUse);mem.addView(su);
-  swapMeter=new Meter(context,0xffe8ede9);swapMeter.setColor(0xff9998c9);LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-1,dp(6));sl.topMargin=dp(5);mem.addView(swapMeter,sl);
+  LinearLayout mem=card(AppTheme.tone(0xfffdfefb,0xff1b2827),22,16,13);marginTop(mem,10);
+  LinearLayout mh=row();mh.addView(label("可用内存",18,AppTheme.tone(0xff1d3534,0xffe9f6f2),true),new LinearLayout.LayoutParams(0,-2,1));
+  TextView manage=label("管理应用 ›",12,AppTheme.tone(0xff00776b,0xff8debcc),true);mh.addView(manage);mem.addView(mh);gap(mem,4);
+  LinearLayout mbig=row();memFree=label("—",28,AppTheme.tone(0xff1d3534,0xffe9f6f2),true);mbig.addView(memFree);memTotal=label("",12,AppTheme.tone(0xff58706c,0xffacbfb9),false);memTotal.setGravity(Gravity.BOTTOM);LinearLayout.LayoutParams mt=new LinearLayout.LayoutParams(0,-2,1);mt.bottomMargin=dp(5);mt.leftMargin=dp(8);mbig.addView(memTotal,mt);mem.addView(mbig);gap(mem,5);
+  LinearLayout mu=row();mu.addView(label("物理内存已用",12,AppTheme.tone(0xff58706c,0xffacbfb9),false),new LinearLayout.LayoutParams(0,-2,1));memUse=label("—",12,AppTheme.tone(0xff1d3534,0xffe9f6f2),true);mu.addView(memUse);mem.addView(mu);
+  memMeter=new Meter(context,AppTheme.tone(0xffe8ede9,0xff243834));memMeter.setColor(AppTheme.tone(0xff00776b,0xff8debcc));LinearLayout.LayoutParams ml=new LinearLayout.LayoutParams(-1,dp(6));ml.topMargin=dp(5);ml.bottomMargin=dp(10);mem.addView(memMeter,ml);
+  LinearLayout su=row();su.addView(label("交换空间已用",12,AppTheme.tone(0xff58706c,0xffacbfb9),false),new LinearLayout.LayoutParams(0,-2,1));swapUse=label("—",12,AppTheme.tone(0xff1d3534,0xffe9f6f2),true);su.addView(swapUse);mem.addView(su);
+  swapMeter=new Meter(context,AppTheme.tone(0xffe8ede9,0xff243834));swapMeter.setColor(0xff9998c9);LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-1,dp(6));sl.topMargin=dp(5);mem.addView(swapMeter,sl);
   mem.setOnClickListener(v->a.go(1));
   root.addView(mem,new LinearLayout.LayoutParams(-1,-2));
   // GPU card.
-  LinearLayout gpu=card(0xffffe8da,22,16,13);marginTop(gpu,10);
-   LinearLayout gh=row();gh.addView(label("图形处理器",18,0xff1d3534,true),new LinearLayout.LayoutParams(0,-2,1));gpu.addView(gh);gap(gpu,3);
-  renderer=label(b.renderer,12,0xff795944,false);renderer.setSingleLine(true);renderer.setEllipsize(android.text.TextUtils.TruncateAt.END);gpu.addView(renderer);gap(gpu,5);
-  LinearLayout gs=row();LinearLayout gl=col();gpuLoad=label("—",27,0xff1d3534,true);gl.addView(gpuLoad);gl.addView(label("GPU 负载",11,0xff795944,false));
-  LinearLayout gt=col();gpuTemp=label("—",27,0xff1d3534,true);gt.addView(gpuTemp);gt.addView(label("最高温度",11,0xff795944,false));
+  LinearLayout gpu=card(AppTheme.tone(0xffffe8da,0xff442f26),22,16,13);marginTop(gpu,10);
+   LinearLayout gh=row();gh.addView(label("图形处理器",18,AppTheme.tone(0xff1d3534,0xffe9f6f2),true),new LinearLayout.LayoutParams(0,-2,1));gpu.addView(gh);gap(gpu,3);
+  renderer=label(b.renderer,12,AppTheme.tone(0xff795944,0xffffc09b),false);renderer.setSingleLine(true);renderer.setEllipsize(android.text.TextUtils.TruncateAt.END);gpu.addView(renderer);gap(gpu,5);
+  LinearLayout gs=row();LinearLayout gl=col();gpuLoad=label("—",27,AppTheme.tone(0xff1d3534,0xffe9f6f2),true);gl.addView(gpuLoad);gl.addView(label("GPU 负载",11,AppTheme.tone(0xff795944,0xffffc09b),false));
+  LinearLayout gt=col();gpuTemp=label("—",27,AppTheme.tone(0xff1d3534,0xffe9f6f2),true);gt.addView(gpuTemp);gt.addView(label("最高温度",11,AppTheme.tone(0xff795944,0xffffc09b),false));
   gs.addView(gl,new LinearLayout.LayoutParams(0,-2,1));gs.addView(gt,new LinearLayout.LayoutParams(0,-2,1));gpu.addView(gs);
   gpuMeter=new Meter(context,0x33a55430);LinearLayout.LayoutParams gm=new LinearLayout.LayoutParams(-1,dp(6));gm.topMargin=dp(6);gm.bottomMargin=dp(7);gpu.addView(gpuMeter,gm);
   root.addView(gpu,new LinearLayout.LayoutParams(-1,-2));
   // Battery/device card.
-  LinearLayout dev=card(0xfffdfefb,22,16,13);marginTop(dev,10);
-  LinearLayout dh=row();dh.addView(label("电池与设备",18,0xff1d3534,true),new LinearLayout.LayoutParams(0,-2,1));
-  TextView monitor=label(Math.round(a.getDisplay().getRefreshRate())+" Hz · 监测 ›",12,0xff00776b,true);dh.addView(monitor);dev.addView(dh);gap(dev,7);
-  devRow(dev,"电池",batt=label("—",13,0xff1d3534,false),null);
-  devRow(dev,"电池温度",btemp=label("—",13,0xff1d3534,true),null);
-  devRow(dev,"充放功率",power=label("—",13,0xff1d3534,false),null);
-  devRow(dev,"存储 / 开机",storage=label("—",12,0xff1d3534,false),null);
+  LinearLayout dev=card(AppTheme.tone(0xfffdfefb,0xff1b2827),22,16,13);marginTop(dev,10);
+  LinearLayout dh=row();dh.addView(label("电池与设备",18,AppTheme.tone(0xff1d3534,0xffe9f6f2),true),new LinearLayout.LayoutParams(0,-2,1));
+  TextView monitor=label(Math.round(a.getDisplay().getRefreshRate())+" Hz · 监测 ›",12,AppTheme.tone(0xff00776b,0xff8debcc),true);dh.addView(monitor);dev.addView(dh);gap(dev,7);
+  devRow(dev,"电池",batt=label("—",13,AppTheme.tone(0xff1d3534,0xffe9f6f2),false),null);
+  devRow(dev,"电池温度",btemp=label("—",13,AppTheme.tone(0xff1d3534,0xffe9f6f2),true),null);
+  devRow(dev,"充放功率",power=label("—",13,AppTheme.tone(0xff1d3534,0xffe9f6f2),false),null);
+  devRow(dev,"存储 / 开机",storage=label("—",12,AppTheme.tone(0xff1d3534,0xffe9f6f2),false),null);
   root.addView(dev,new LinearLayout.LayoutParams(-1,-2));dev.setOnClickListener(v->a.go(5));
  }
- void devRow(LinearLayout p,String k,TextView v,Object ignored){LinearLayout r=row();r.addView(label(k,12,0xff58706c,false));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);v.setGravity(Gravity.RIGHT);r.addView(v,lp);p.addView(r,new LinearLayout.LayoutParams(-1,-2));}
+ void devRow(LinearLayout p,String k,TextView v,Object ignored){LinearLayout r=row();r.addView(label(k,12,AppTheme.tone(0xff58706c,0xffacbfb9),false));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);v.setGravity(Gravity.RIGHT);r.addView(v,lp);p.addView(r,new LinearLayout.LayoutParams(-1,-2));}
  void sync(){
   float cpu=b.filled>0?b.loads[0][9]:Float.NaN;cpuBig.setText(b.filled>0?b.percent(cpu):"—");cpuBig.setTextColor(SignalColors.loadOnDark(cpu*100f));
   cpuTemp.setText(b.ct>=0?String.format(java.util.Locale.US,"核心最高温度 %.1f°C",b.ct):"正在读取温度");
@@ -97,10 +97,10 @@ final class PhoneOverview extends ScrollView {
   boolean has=b.names[0]!=null;procEmpty.setVisibility(has?GONE:VISIBLE);procRows.setVisibility(has?VISIBLE:GONE);
   for(int j=0;j<5;j++){procName[j].setText(has?b.names[j]:"");procPct[j].setText(has?String.format(java.util.Locale.US,"%.1f%%",b.pct[j]):"");}
   memFree.setText(b.total>0?b.fmt("%.2f GB",b.free/1048576.):"—");memTotal.setText("共 "+b.fmt("%.2f GB",b.total/1048576.));
-  memUse.setText(b.percent(b.total>0?1-b.free*1f/b.total:0));memMeter.setFraction(b.total>0?Math.max(0,Math.min(1,1-b.free*1f/b.total)):0,0xff00776b);
+  memUse.setText(b.percent(b.total>0?1-b.free*1f/b.total:0));memMeter.setFraction(b.total>0?Math.max(0,Math.min(1,1-b.free*1f/b.total)):0,AppTheme.tone(0xff00776b,0xff8debcc));
   swapUse.setText(String.format(java.util.Locale.US,"%.2f / %.1f GB",(b.swap-b.sfree)/1048576.,b.swap/1048576.));swapMeter.setFraction(b.swap>0?Math.max(0,Math.min(1,1-b.sfree*1f/b.swap)):0,0xff9998c9);
-   renderer.setText(b.renderer);float gl=b.gpu>=0?b.gpu*100f:-1;gpuLoad.setText(b.percent(b.gpu));gpuLoad.setTextColor(SignalColors.loadOnLight(gl));gpuMeter.setFraction(Float.isFinite(b.gpu)?b.gpu:0,SignalColors.loadOnLight(gl));gpuTemp.setText(b.gt<0?"—":b.fmt("%.1f°C",b.gt));
-  batt.setText(b.batt);btemp.setText(b.btemp);btemp.setTextColor(SignalColors.batteryTemperatureOnLight(b.btempC));power.setText(b.power);storage.setText(b.fmt("%.1f GB",new android.os.StatFs(a.getFilesDir().getPath()).getAvailableBytes()/1073741824.)+" · "+b.uptime);
+   renderer.setText(b.renderer);float gl=b.gpu>=0?b.gpu*100f:-1;gpuLoad.setText(b.percent(b.gpu));gpuLoad.setTextColor(AppTheme.load(gl));gpuMeter.setFraction(Float.isFinite(b.gpu)?b.gpu:0,AppTheme.load(gl));gpuTemp.setText(b.gt<0?"—":b.fmt("%.1f°C",b.gt));
+  batt.setText(b.batt);btemp.setText(b.btemp);btemp.setTextColor(AppTheme.battery(b.btempC));power.setText(b.power);storage.setText(b.fmt("%.1f GB",new android.os.StatFs(a.getFilesDir().getPath()).getAvailableBytes()/1073741824.)+" · "+b.uptime);
  }
  @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(!started){started=true;ui.post(refresh);}}
  @Override protected void onDetachedFromWindow(){started=false;ui.removeCallbacks(refresh);super.onDetachedFromWindow();}

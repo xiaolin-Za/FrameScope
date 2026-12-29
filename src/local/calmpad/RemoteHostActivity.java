@@ -102,10 +102,10 @@ public final class RemoteHostActivity extends RefreshActivity {
     private EditText input(String hint, String value, int inputType) {
         EditText e = new EditText(this);
         e.setHint(hint); e.setText(value);
-        e.setTextSize(15); e.setTextColor(Main.INK); e.setHintTextColor(0xff83958d);
+        e.setTextSize(15); e.setTextColor(Main.INK); e.setHintTextColor(AppTheme.tone(0xff83958d,0xffacbfb9));
         e.setInputType(inputType); e.setSingleLine(true);
         e.setPadding(dp(12), dp(9), dp(12), dp(9));
-        e.setBackground(round(0xffedf3ef, 12));
+        e.setBackground(round(AppTheme.tone(0xffedf3ef,0xff243834), 12));
         return e;
     }
 
@@ -126,7 +126,7 @@ public final class RemoteHostActivity extends RefreshActivity {
             return i;
         });
 
-        TextView back = action("‹ 返回", 0xffe1eee7, Main.DARK, v -> finish());
+        TextView back = action("‹ 返回", AppTheme.tone(0xffe1eee7,0xff243834), Main.DARK, v -> finish());
         back.setPadding(dp(14), dp(8), dp(14), dp(8));
         root.addView(back, new LinearLayout.LayoutParams(dp(92), -2));
         add(root, text("远测主机 · Android", 29, Main.INK, true), 10);
@@ -136,23 +136,23 @@ public final class RemoteHostActivity extends RefreshActivity {
         add(conn, text("连接受测端代理", 19, Main.INK, true), 0);
         statusText = text("未连接。先在受测端手机启动帧迹代理，再填入显示的目标地址和配对码。", 13, Main.SOFT, false);
         add(conn, statusText, 8);
-        add(conn, text("目标地址:端口", 11, 0xff72867e, true), 14);
+        add(conn, text("目标地址:端口", 11, AppTheme.tone(0xff72867e,0xffacbfb9), true), 14);
         addressField = input("例如 192.168.42.129:29876", detectedAddress(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         add(conn, addressField, 4);
-        detectBtn = action("自动检测 USB 网关地址", 0xffe2efe9, Main.DARK, v -> {
+        detectBtn = action("自动检测 USB 网关地址", AppTheme.tone(0xffe2efe9,0xff204e43), Main.DARK, v -> {
             addressField.setText(detectAddress(true));
             Toast.makeText(this, "已重新检测网络网关地址", Toast.LENGTH_SHORT).show();
         });
         add(conn, detectBtn, 7);
-        add(conn, text("受测端本次配对码（6 位数字）", 11, 0xff72867e, true), 13);
+        add(conn, text("受测端本次配对码（6 位数字）", 11, AppTheme.tone(0xff72867e,0xffacbfb9), true), 13);
         pinField = input("输入受测端显示的配对码", "", InputType.TYPE_CLASS_NUMBER);
         pinField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
         add(conn, pinField, 4);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         connectBtn = action("连接", Main.DARK, 0xffffffff, v -> connect());
-        disconnectBtn = action("断开", 0xffe5eee9, Main.DARK, v -> disconnect("已断开 · 保留已收到的样本"));
-        exportBtn = action("导出 CSV", 0xffdbe9f8, Main.INK, v -> exportCsv());
+        disconnectBtn = action("断开", AppTheme.tone(0xffe5eee9,0xff243834), Main.DARK, v -> disconnect("已断开 · 保留已收到的样本"));
+        exportBtn = action("导出 CSV", AppTheme.tone(0xffdbe9f8,0xff263d50), Main.INK, v -> exportCsv());
         LinearLayout.LayoutParams a1 = new LinearLayout.LayoutParams(0, -2, 1); a1.rightMargin = dp(5);
         actions.addView(connectBtn, a1);
         actions.addView(disconnectBtn, new LinearLayout.LayoutParams(0, -2, 1));
@@ -160,7 +160,7 @@ public final class RemoteHostActivity extends RefreshActivity {
         add(conn, exportBtn, 8);
         add(root, conn, 16);
 
-        LinearLayout help = card(0xfff7f9f4);
+        LinearLayout help = card(AppTheme.tone(0xfff7f9f4,0xff101918));
         add(help, text("连接步骤", 15, Main.INK, true), 0);
         add(help, text("1. 受测手机安装带 USB 远测的帧迹测试版，启动 Shizuku 并打开 功能 → 跨设备远测 → USB 远测 → 启动代理。\n"
                 + "2. 用支持 OTG 的 USB 线连接本机（主机）和受测手机；在受测手机打开「USB 网络共享」（部分机型叫 USB 网络共享/以太网共享）。\n"
@@ -174,7 +174,7 @@ public final class RemoteHostActivity extends RefreshActivity {
         add(hero, fpsValue, 5);
         fpsApp = text("等待连接", 12, 0xffb6d7cc, false);
         add(hero, fpsApp, 6);
-        frameSummary = text("平均帧时 —   ·   P95 —   ·   P99 —   ·   — 帧", 13, 0xffe0f3eb, false);
+        frameSummary = text("平均帧时 —   ·   P95 —   ·   P99 —   ·   — 帧", 13, AppTheme.tone(0xffe0f3eb,0xff204e43), false);
         add(hero, frameSummary, 10);
         contextSummary = text("当前状态 · 等待受测端样本", 12, 0xffb6d7cc, false);
         contextSummary.setTextIsSelectable(true);
@@ -198,7 +198,7 @@ public final class RemoteHostActivity extends RefreshActivity {
         powerChart = new RemoteTrendChartView(this, "电池端净功率 W", 120, Float.NaN, Float.NaN);
         powerChart.addSeries("功率", 0xffffb45f);
 
-        LinearLayout toggles = card(0xfff7f9f4);
+        LinearLayout toggles = card(AppTheme.tone(0xfff7f9f4,0xff101918));
         add(toggles, text("图表显示 · 自定义", 15, Main.INK, true), 0);
         SharedPreferences prefs = getSharedPreferences("remote_host", MODE_PRIVATE);
         String[] toggleKeys = {"chart_fps", "chart_frame", "chart_load", "chart_temp", "chart_power"};
@@ -236,7 +236,7 @@ public final class RemoteHostActivity extends RefreshActivity {
                 LinearLayout tile = card(Main.WHITE);
                 tile.setPadding(dp(11), dp(11), dp(8), dp(11));
                 if (index < titles.length) {
-                    tile.addView(text(titles[index], 10.5f, 0xff72867e, true));
+                    tile.addView(text(titles[index], 10.5f, AppTheme.tone(0xff72867e,0xffacbfb9), true));
                     TextView val = text("—", 21, Main.INK, true);
                     val.setIncludeFontPadding(false);
                     tile.addView(val);
@@ -341,7 +341,7 @@ public final class RemoteHostActivity extends RefreshActivity {
                 throw new java.io.IOException("配对码不正确，或受测端代理拒绝了连接");
             s.setSoTimeout(0);
             if (gen != generation) return;
-            ui.post(() -> { if (gen == generation) { connected = true; refreshButtons(); statusText.setTextColor(0xff0b7467); statusText.setText("● 已连接，等待受测端样本…"); } });
+            ui.post(() -> { if (gen == generation) { connected = true; refreshButtons(); statusText.setTextColor(AppTheme.tone(0xff0b7467,0xff8debcc)); statusText.setText("● 已连接，等待受测端样本…"); } });
             String line;
             while (gen == generation && (line = in.readLine()) != null) {
                 if (!RemoteWire.isSample(line)) continue;
@@ -397,7 +397,7 @@ public final class RemoteHostActivity extends RefreshActivity {
         exportBtn.setAlpha(1f);
         long sec = s.elapsedMs / 1000;
         statusText.setText(String.format(Locale.US, "● 已连接  %02d:%02d  ·  %d 个样本", sec / 60, sec % 60, sampleCount));
-        statusText.setTextColor(0xff0b7467);
+        statusText.setTextColor(AppTheme.tone(0xff0b7467,0xff8debcc));
     }
 
     private static String num(double value, int digits) {

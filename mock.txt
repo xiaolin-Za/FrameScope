@@ -2,7 +2,7 @@
 static String value="default",last="";
 static int state=19;
 static boolean support=true;
-static String exec(String...args){
+static String exec(String...args) throws IOException{
  String q=String.join(" ",args);
  if(q.startsWith("pm list"))return "package:sample.app uid:10200";
  if(q.contains("get-uid-state"))return state+" (state)";
@@ -27,4 +27,3 @@ public static void main(String[]args){
  assert !b.call(2,"moe.shizuku.privileged.api",u).equals("OK");
  System.out.println("Mock checks passed");
 }
-

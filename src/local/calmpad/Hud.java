@@ -20,9 +20,8 @@ public class Hud extends View{
    configure();
   }
  void configure(){
-  long mask=prefs.getLong("fields",Sample.DEFAULT);n=0;for(int j=0;j<fields.length;j++)if((mask&(1L<<j))!=0)fields[n++]=j;
-  if(n==0)fields[n++]=0;
-  int lead=prefs.getInt("primary",0);for(int k=0;k<n;k++)if(fields[k]==lead){System.arraycopy(fields,0,fields,1,k);fields[0]=lead;break;}hero=fields[0];mini=prefs.getBoolean("compact",true);proc=prefs.getBoolean("process",false);thread=prefs.getBoolean("thread",false);
+  ArrayList<Integer> order=HudOrder.resolve(prefs.getLong("fields",Sample.DEFAULT),prefs.getInt("primary",0),prefs.getString("hud_order",""),fields.length);
+  n=order.size();for(int i=0;i<n;i++)fields[i]=order.get(i);hero=fields[0];mini=prefs.getBoolean("compact",true);proc=prefs.getBoolean("process",false);thread=prefs.getBoolean("thread",false);
   alpha=prefs.getInt("opacity",75)/100f;
   w=mini?199:272;
   h=mini?87:88+((n-1+1)/2)*33+(proc?85:0)+(thread?85:0)+10;

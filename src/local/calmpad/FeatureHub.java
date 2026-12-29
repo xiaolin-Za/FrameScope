@@ -40,11 +40,11 @@ final class FeatureHub extends ScrollView {
                                 true, this::openGpuLab),
                         new Item("流萤光栅", "屏幕刷新率实测与原创高对比拖影观察", "影", 0xff2b8978,
                                 () -> a.startActivity(new Intent(a, MotionTestActivity.class))),
-                        new Item("概览", "处理器、内存、电池与实时看板", "览", 0xff0b7467,
+                        new Item("概览", "处理器、内存、电池与实时看板", "览", AppTheme.tone(0xff0b7467,0xff8debcc),
                                 () -> a.go(0)),
                         new Item("监测工作台", "悬浮窗、采样与外观集中设置", "台", 0xff71639e,
                                 () -> a.go(5))),
-                new Section("监测与悬浮", 0xff0b7467,
+                new Section("监测与悬浮", AppTheme.tone(0xff0b7467,0xff8debcc),
                         new Item("悬浮窗开关", "开启或关闭实时悬浮监测", "浮", 0xff2b8064,
                                 () -> a.startFloat()),
                         new Item("监测录制", "开始或结束录制前台性能", "录", 0xffd06140,
@@ -106,7 +106,7 @@ final class FeatureHub extends ScrollView {
 
         addHero(root, total);
         for (Section section : sections) addSection(root, section);
-        TextView footer = a.txt(compact ? "点按方块打开工具" : "点按卡片打开工具，更多选项保留在各自页面内。", compact ? 11 : 13, 0xff71847d, false);
+        TextView footer = a.txt(compact ? "点按方块打开工具" : "点按卡片打开工具，更多选项保留在各自页面内。", compact ? 11 : 13, AppTheme.tone(0xff71847d,0xffacbfb9), false);
         footer.setGravity(Gravity.CENTER_HORIZONTAL);
         add(root, footer, -1, -2, 0, 4, 16, 4, 2);
     }
@@ -153,7 +153,7 @@ final class FeatureHub extends ScrollView {
         bar.setBackground(a.shape(section.accent, 3));
         add(heading, bar, 4, 20, 0, 0, 1, 9, 0);
         add(heading, a.txt(section.title, compact ? 16 : 20, Main.INK, true), 0, -2, 1, 0, 0, 0, 0);
-        TextView count = a.txt(section.items.length + " 项", compact ? 11 : 12, 0xff758b81, false);
+        TextView count = a.txt(section.items.length + " 项", compact ? 11 : 12, AppTheme.tone(0xff758b81,0xffacbfb9), false);
         count.setGravity(Gravity.CENTER);
         add(heading, count, -2, -2, 0, 0, 0, 0, 0);
         add(root, heading, -1, -2, 0, 2, compact ? 14 : 20, 2, compact ? 6 : 10);
@@ -201,7 +201,7 @@ final class FeatureHub extends ScrollView {
 
         add(card, a.txt(item.title, 17, featured ? 0xffffffff : Main.INK, true),
                 -1, -2, 0, 0, 10, 0, 0);
-        add(card, a.txt(item.desc, 13, featured ? 0xffc2e6da : 0xff567068, false),
+        add(card, a.txt(item.desc, 13, featured ? 0xffc2e6da : AppTheme.tone(0xff567068,0xffacbfb9), false),
                 -1, -2, 0, 0, 2, 0, 0);
         return card;
     }

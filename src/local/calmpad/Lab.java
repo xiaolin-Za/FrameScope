@@ -93,13 +93,13 @@ class Lab {
     new AlertDialog.Builder(a).setTitle("保存悬浮窗组合").setView(input).setPositiveButton("保存",(z,w)->{
      String name=input.getText().toString().trim(),key="layout/"+name;
      if(name.isEmpty()||prefs.contains(key)){a.toast("请填写未使用的名称");return;}
-     String value=prefs.getLong("fields",Sample.DEFAULT)+","+prefs.getInt("primary",0)+","+prefs.getBoolean("thread",false)+","+prefs.getBoolean("process",false)+","+prefs.getBoolean("compact",true)+","+prefs.getInt("scale",100)+","+prefs.getInt("opacity",75);
+     String value=prefs.getLong("fields",Sample.DEFAULT)+","+prefs.getInt("primary",0)+","+prefs.getBoolean("thread",false)+","+prefs.getBoolean("process",false)+","+prefs.getBoolean("compact",true)+","+prefs.getInt("scale",100)+","+prefs.getInt("opacity",75)+","+prefs.getString("hud_order","");
      prefs.edit().putString(key,value).apply();a.toast("已保存 "+name);
     }).setNegativeButton("取消",null).show();
    }else{
-    String name=options.get(i),key="layout/"+name;String[] parts=prefs.getString(key,"").split(",");
+    String name=options.get(i),key="layout/"+name;String[] parts=prefs.getString(key,"").split(",",-1);
     new AlertDialog.Builder(a).setTitle(name).setMessage("载入后会替换当前悬浮窗的指标、大小和透明度。").setPositiveButton("载入",(x,y)->{
-     prefs.edit().putLong("fields",Long.parseLong(parts[0])).putInt("primary",Integer.parseInt(parts[1])).putBoolean("thread",Boolean.parseBoolean(parts[2])).putBoolean("process",Boolean.parseBoolean(parts[3])).putBoolean("compact",Boolean.parseBoolean(parts[4])).putInt("scale",Integer.parseInt(parts[5])).putInt("opacity",Integer.parseInt(parts[6])).apply();change();home();
+     prefs.edit().putLong("fields",Long.parseLong(parts[0])).putInt("primary",Integer.parseInt(parts[1])).putBoolean("thread",Boolean.parseBoolean(parts[2])).putBoolean("process",Boolean.parseBoolean(parts[3])).putBoolean("compact",Boolean.parseBoolean(parts[4])).putInt("scale",Integer.parseInt(parts[5])).putInt("opacity",Integer.parseInt(parts[6])).putString("hud_order",parts.length>=8?parts[7]:"").apply();change();home();
     }).setNegativeButton("取消",null).setNeutralButton("删除组合",(x,y)->prefs.edit().remove(key).apply()).show();
    }
   }).show();
@@ -136,6 +136,7 @@ class Lab {
   long mask=prefs.getLong("fields",Sample.DEFAULT);
   ArrayList<String> list=new ArrayList<>();for(int j=0;j<Sample.titles.length;j++)if((mask&(1L<<j))!=0)list.add(Sample.titles[j]);
   txt(left,android.text.TextUtils.join("  ·  ",list),14,false);
+  btn(left,"编辑悬浮窗   ·   拖动排序",true,()->new HudEditor(this));
   btn(left,"＋  自选指标    "+list.size()+" / "+Sample.titles.length,true,this::fields);
   LinearLayout extras=row(left);int primary=prefs.getInt("primary",0);if((mask&(1L<<primary))==0)primary=Long.numberOfTrailingZeros(mask);
   btn(extras,"主曲线 · "+Sample.titles[primary],false,()->primary(mask));btn(extras,"我的监视器",false,this::layouts);
@@ -183,7 +184,7 @@ class Lab {
    if(wide)a.add(sensors,c,0,-2,1,6);else a.add(root,c,-1,-2,0,6);
    LinearLayout line=a.box(false);
    TextView badge=a.txt(k==0?"C":k==1?"G":"B",16,INK,true);badge.setGravity(Gravity.CENTER);
-   badge.setBackground(a.shape(k==0?MINT:k==1?0xffffe2cf:0xffe6e3f5,12));
+   badge.setBackground(a.shape(k==0?MINT:k==1?AppTheme.tone(0xffffe2cf,0xff442f26):AppTheme.tone(0xffe6e3f5,0xff38344d),12));
    a.add(line,badge,40,40,0,0);
    LinearLayout names=a.box(true);
    a.add(names,a.txt(ThermalAlerts.NAMES[k],18,INK,true),-1,-2,0,0);
@@ -238,11 +239,11 @@ class Lab {
      now[k].setText(hud==null?"悬浮窗未开启":"等待读数");now[k].setTextSize(16);
     }
     boolean alarm=Float.isFinite(temperature)&&hud!=null&&hud.hot(id);
-    now[k].setTextColor(alarm?0xffb94f31:on?INK:SOFT);
+    now[k].setTextColor(alarm?AppTheme.tone(0xffb94f31,0xffffc09b):on?INK:SOFT);
     if(!on){states[k].setText("告警未启用");states[k].setTextColor(SOFT);}
     else if(hud==null||!Float.isFinite(temperature)){states[k].setText("开启悬浮窗后更新");states[k].setTextColor(SOFT);}
-    else if(alarm){states[k].setText("告警中 · 已高于阈值");states[k].setTextColor(0xffb94f31);}
-    else{states[k].setText("正常");states[k].setTextColor(0xff1f7c6a);}
+    else if(alarm){states[k].setText("告警中 · 已高于阈值");states[k].setTextColor(AppTheme.tone(0xffb94f31,0xffffc09b));}
+    else{states[k].setText("正常");states[k].setTextColor(AppTheme.tone(0xff1f7c6a,0xff8debcc));}
    }
    String log=prefs.getString("alert_log","");logView.setText(log.isEmpty()?"暂无告警记录":log);
   };
@@ -343,7 +344,8 @@ class Lab {
    String pkg=prefs.getString(FloatMeter.appKey(f),"");
    if(!pkg.isEmpty())return pkg;
    TreeSet<String> apps=new TreeSet<>();
-   try{for(Sample s:read(f))if(s.app!=null&&!s.app.isEmpty())apps.add(s.app);}catch(Exception ignored){}
+   if(isWriting(f))return "等待采样";
+   try(BufferedReader in=new BufferedReader(new FileReader(f))){in.readLine();String row;while((row=in.readLine())!=null){int i=row.indexOf(','),j=row.indexOf(',',i+1);if(i>=0&&j>i+1)apps.add(row.substring(i+1,j));if(apps.size()>1)break;}}catch(Exception ignored){}
    return apps.size()==1?apps.first():"";
   }
   void records(){
@@ -360,9 +362,9 @@ class Lab {
    });
   }
  }
- boolean isWriting(File f){return FloatMeter.instance!=null&&f.equals(FloatMeter.instance.file);}
+ boolean isWriting(File f){return RecordingSink.busy(f)||FloatMeter.instance!=null&&f.equals(FloatMeter.instance.file);}
  void note(File f){EditText edit=new EditText(a);edit.setText(prefs.getString(f.getName(),""));edit.setSingleLine();new AlertDialog.Builder(a).setTitle("记录备注").setView(edit).setPositiveButton("保存",(d,j)->{prefs.edit().putString(f.getName(),edit.getText().toString()).apply();records();}).setNegativeButton("取消",null).show();}
- void save(File f){export=f;a.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/csv").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"FrameScope-"+f.getName()),91);}
+ void save(File f){if(isWriting(f)){a.toast("录制完成后可导出");return;}resetExport();export=f;a.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/csv").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"FrameScope-"+f.getName()),91);}
  void export(android.net.Uri uri){
   File file=export;if(file==null)return;
   a.worker.execute(()->{try(InputStream in=new FileInputStream(file);OutputStream out=a.getContentResolver().openOutputStream(uri)){
@@ -375,9 +377,104 @@ class Lab {
   }return values;
  }
  void load(File f){
+  if(isWriting(f)){a.toast("录制完成后可查看");return;}
   a.worker.execute(()->{try{ArrayList<Sample> v=read(f);a.runOnUiThread(()->{if(a.page==5&&a.lab==this)report(f,v,"");});}catch(Exception e){a.runOnUiThread(()->a.toast("记录读取失败"));}});
  }
  static String duration(long ms){long s=ms/1000;return String.format(Locale.US,"%02d:%02d:%02d",s/3600,s/60%60,s%60);}
+ RunSummary pdfA,pdfB;
+ void resetExport(){export=null;pdfA=pdfB=null;}
+ void keepExport(Bundle state){
+  if(export!=null)state.putString("pendingCSV",export.getName());
+  if(pdfA!=null){state.putSerializable("pendingFirst",pdfA);state.putSerializable("pendingSecond",pdfB);}
+ }
+ void restoreExport(Bundle state){
+  String name=state.getString("pendingCSV","");
+  if(name.matches("run-[0-9]+[.]csv"))export=new File(a.getFilesDir(),name);
+  pdfA=(RunSummary)state.getSerializable("pendingFirst");
+  pdfB=(RunSummary)state.getSerializable("pendingSecond");
+ }
+ void chooseOther(File first,ArrayList<Sample> rows){
+  ArrayList<File> candidates=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
+  for(File f:files())if(!f.equals(first)&&!isWriting(f)){
+   candidates.add(f);String pkg=prefs.getString(FloatMeter.appKey(f),"");
+   names.add(date(f)+"   "+(pkg.isEmpty()?"":appLabel(pkg)));
+  }
+  if(names.isEmpty()){a.toast("需要另一份已结束的记录");return;}
+  new AlertDialog.Builder(a).setTitle("选择记录 B").setItems(names.toArray(new String[0]),(dialog,n)->buildReport(first,rows,candidates.get(n))).setNegativeButton("取消",null).show();
+ }
+ void buildReport(File first,ArrayList<Sample> rows,File other){
+  View token=root.getChildAt(0);
+  a.worker.execute(()->{
+   try{
+    RunSummary x=new RunSummary(date(first),rows);
+    RunSummary y=other==null?null:new RunSummary(date(other),read(other));
+    a.runOnUiThread(()->{
+     if(a.isDestroyed()||a.lab!=this||a.page!=5||root.getChildAt(0)!=token)return;
+     clear();LinearLayout tools=card(root);
+     LinearLayout actions=row(tools);
+     btn(actions,"返回曲线",false,()->load(first));
+     btn(actions,"保存 PDF",true,()->saveReport(x,y,true));
+     btn(actions,"保存 PNG",false,()->saveReport(x,y,false));
+     txt(tools,"PDF 包含总览和十项曲线，PNG 保存总览。导出前请留意应用包名。",13,false);
+     if(y!=null&&!x.app.equals(y.app))txt(tools,"两个记录的前台应用不同，请谨慎比较。",14,true);
+     for(int j=0;j<3;j++)a.add(root,new ReportSheet(a,x,y,j),-1,-2,0,5);
+    });
+   }catch(Exception e){a.runOnUiThread(()->a.toast("记录为空或无法读取"));}
+  });
+ }
+ void saveReport(RunSummary x,RunSummary y,boolean pdf){
+  resetExport();pdfA=x;pdfB=y;
+  Intent request=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+    .setType(pdf?"application/pdf":"image/png").putExtra(Intent.EXTRA_TITLE,"FrameScope-"+System.currentTimeMillis()+(pdf?".pdf":".png"));
+  a.startActivityForResult(request,pdf?92:93);
+ }
+ void output(android.net.Uri uri,boolean pdf){
+  RunSummary x=pdfA,y=pdfB;
+  if(x==null){a.toast("页面已重建，请重新导出报告");return;}
+  a.worker.execute(()->{
+   try{
+    try(OutputStream out=a.getContentResolver().openOutputStream(uri)){ReportSheet.write(out,x,y,pdf);}
+    a.runOnUiThread(()->a.toast("报告已保存"));
+   }catch(Exception e){a.runOnUiThread(()->a.toast("写入失败，请检查保存位置"));}
+  });
+ }
+ void frameReport(LinearLayout parent,ArrayList<Sample> rows,ArrayList<Plot> plots){
+  LinearLayout panel=card(parent);
+  txt(panel,"逐帧分析",18,true);
+  TextView message=a.txt("统计画面呈现间隔…",14,SOFT,false);
+  a.add(panel,message,-1,-2,0,6);
+  a.worker.execute(()->{
+   FrameWindow.Summary summary=new FrameWindow.Summary(rows.get(rows.size()-1).time*1000);
+   for(Sample row:rows)summary.accept(row.intervals);
+   summary.sort();
+   a.runOnUiThread(()->{
+    if(a.isDestroyed()||panel.getParent()!=root)return;
+    if(summary.count==0){message.setText("这份记录没有逐帧时间戳，仍可查看下方采样曲线。");return;}
+    message.setText("采集到 "+summary.count+" 个帧间隔，覆盖约 "+Sample.fmt(summary.coveredUs/1e6,2)+" 秒。采样间隙不补帧。");
+    txt(panel,"P95  "+Sample.fmt(summary.percentile(.95),2)+" ms     P99  "+Sample.fmt(summary.percentile(.99),2)+" ms     1% Low  "+Sample.fmt(summary.low1(),1)+" FPS",16,true);
+    txt(panel,"超过 50 ms 的帧间隔有 "+summary.longCount+" 个。1% Low 用最慢 1% 帧间隔的均值换算，不足 100 个间隔时留空。",13,false);
+    FramePlot plotView=new FramePlot(a,summary,rows,plots);
+    a.add(panel,plotView,-1,214,0,5);
+    txt(panel,"按时间分桶显示峰值，橙色表示超过 50 ms。拖动查看最近的硬件采样。",13,false);
+    txt(panel,"耗时最长的画面间隔",15,true);
+    for(int i=0;i<5&&summary.worst[i]>0;i++){
+     long us=summary.at[i],ms=us/1000;
+     final int pick=FramePlot.closestSample(rows,us);
+     String title=Sample.fmt(us/1e6,3)+" 秒     ·     "+Sample.fmt(summary.worst[i]/1000.,2)+" ms     ›";
+     int peakUs=(int)summary.worst[i];
+     btn(panel,title,false,()->{
+      plotView.focus(us,peakUs,true);
+      Sample snap=rows.get(pick);
+      StringBuilder msg=new StringBuilder("最近的硬件采样距离该帧 "+Math.abs(snap.time-ms)+" ms。采样只能反映同时段状态。");
+      for(int ch:new int[]{0,1,2,3,4,5,6,7,8,9})msg.append("\n").append(Sample.titles[ch]).append("    ").append(Sample.value(ch,snap.v[ch]));
+      new AlertDialog.Builder(a).setTitle("帧间隔结束于 "+Sample.fmt(us/1e6,3)+" 秒").setMessage(msg.toString()).setPositiveButton("查看同步曲线",(d,j)->{
+       if(!plots.isEmpty())scroll.smoothScrollTo(0,((View)plots.get(0).getParent()).getTop());
+      }).setNegativeButton("关闭",null).show();
+     });
+    }
+   });
+  });
+ }
  void report(File f,ArrayList<Sample> src,String filter){
   if(src.isEmpty()){a.toast("等待采样");return;}
   clear();ArrayList<Sample> rows=new ArrayList<>();TreeSet<String> packages=new TreeSet<>();
@@ -388,6 +485,9 @@ class Lab {
   btn(buttons,"备注",false,()->note(f));btn(buttons,"导出 CSV",false,()->save(f));
    txt(top,filter.isEmpty()?(packages.size()==1?appLabel(packages.first()):packages.size()>1?"多个前台应用（旧记录）":"未归属应用"):appLabel(filter),20,true);
   txt(top,date(f)+"   ·   "+Build.SOC_MODEL+"   /   "+Build.MODEL+"   /   Android "+Build.VERSION.RELEASE+"    "+prefs.getString(f.getName(),""),14,false);
+  LinearLayout options=row(top);
+  btn(options,"生成报告",true,()->buildReport(f,rows,null));
+  btn(options,"对比另一份记录",false,()->chooseOther(f,rows));
   ArrayList<Float> fps=new ArrayList<>();double sum=0,sq=0,power=0;int above=0,nw=0;float peak=Float.NaN;
   for(Sample s:rows){
    float v=s.v[0];if(Float.isFinite(v)){fps.add(v);sum+=v;sq+=v*v;if(v>=45)above++;}
@@ -395,11 +495,12 @@ class Lab {
    if(Float.isFinite(s.v[9])){power+=s.v[9];nw++;}
   }
   Collections.sort(fps);int n=fps.size();double avg=sum/n,low=0;int bottom=(int)Math.ceil(n*.01);for(int i=0;i<bottom;i++)low+=fps.get(i);
-  String[] labels={"平均 FPS","最低 FPS","最高 FPS","最低 1% 均值","≥45 FPS 占比","方差 FPS²","电池峰温 °C","平均电池功率 W"};
+  String[] labels={"平均 FPS","最低 FPS","最高 FPS","最低 1% 采样均值","≥45 FPS 占比","方差 FPS²","电池峰温 °C","平均电池功率 W"};
   double[] numbers={avg,n>0?fps.get(0):Double.NaN,n>0?fps.get(n-1):Double.NaN,low/bottom,100.*above/n,Math.max(0,sq/n-avg*avg),peak,power/nw};
   for(int k=0;k<2;k++){LinearLayout r=row(top);for(int j=k*4;j<k*4+4;j++){LinearLayout col=a.box(true);col.setBackground(a.shape(j==0?MINT:BG,14));a.add(r,col,0,-2,1,3);txt(col,labels[j],13,false);txt(col,Sample.fmt(numbers[j],j==7?2:1)+(j==4&&n>0?"%":""),21,true);}}
   txt(top,"记录时长 "+duration(src.get(src.size()-1).time)+"    ·    有效帧率样本 "+n+" / "+rows.size()+"    ·    空缺不计入统计。滑动曲线查看同一时刻的读数。",13,false);
   ArrayList<Plot> charts=new ArrayList<>();
+  frameReport(root,rows,charts);
   for(int[] ids:new int[][]{{0},{12},{1,2},{4,5},{6,7,8},{3,14},{9},{31},{32},{15,16,17,18,19,20,21,22},{23,24,25,26,27,28,29,30}}){
    LinearLayout panel=card(root);Plot plot=new Plot(a,rows,ids,charts);charts.add(plot);
    String label=ids.length==8?(ids[0]==15?"各核心频率":"各核心负载"):ids[0]==4?"CPU 集群频率":ids[0]==12?"平均帧时（按采样 FPS 换算）":ids[0]==9?"电池端净功率（带符号）":Sample.titles[ids[0]];
@@ -447,7 +548,7 @@ class Lab {
   boolean charging=Double.isFinite(r.chargeW)&&r.chargeW>0,discharging=Double.isFinite(r.dischargeW)&&r.dischargeW>0;
   String state=charging?"正在充电":discharging?(r.plugged!=0?"接电 · 净放电":"正在放电"):r.plugged!=0?"外接电源":"电池状态";
   double watts=charging?r.chargeW:discharging?r.dischargeW:Double.isFinite(r.netW)?Math.abs(r.netW):Double.NaN;
-  int accent=charging?DARK:discharging?0xffb45124:SOFT;
+  int accent=charging?DARK:discharging?AppTheme.tone(0xffb45124,0xffffc09b):SOFT;
   liveState=a.txt(state,21,INK,true);a.add(info,liveState,-1,-2,0,0);
   livePowerValue=a.txt(Double.isFinite(watts)?Sample.fmt(watts,2)+" W":"—",wide?30:27,accent,true);a.add(info,livePowerValue,-1,-2,0,0);
   a.add(info,a.txt("电池端功率",12,SOFT,false),-1,-2,0,0);
@@ -456,7 +557,7 @@ class Lab {
    LinearLayout metrics=a.box(false);metrics.setGravity(Gravity.CENTER_VERTICAL);a.add(body,metrics,0,136,1.35f,0);
    LinearLayout mTemp=batteryMetric("电池温度",temp),mVolt=batteryMetric("电池电压",volt),mPlug=batteryMetric("供电方式",BatteryGauge.plugLabel(r.plugged));
    liveTempValue=(TextView)mTemp.getChildAt(1);liveVoltValue=(TextView)mVolt.getChildAt(1);livePlugValue=(TextView)mPlug.getChildAt(1);
-   liveTempValue.setTextColor(SignalColors.batteryTemperatureOnLight(r.temperatureC));
+   liveTempValue.setTextColor(AppTheme.battery(r.temperatureC));
    a.add(metrics,mTemp,0,102,1,5);a.add(metrics,mVolt,0,102,1,5);a.add(metrics,mPlug,0,102,1,5);
   }else{
    liveDetail=a.txt(temp+"   ·   "+volt+"   ·   "+BatteryGauge.plugLabel(r.plugged),12,SOFT,false);a.add(info,liveDetail,-1,-2,0,2);
@@ -464,7 +565,7 @@ class Lab {
   txt(hero,"本页每秒更新；插电正向充电时后台会自动记录，离开本页不会停止。实时走势最多显示最近 3 分钟。",12,false);
  }
  LinearLayout batteryMetric(String label,String value){
-  LinearLayout m=a.box(true);m.setBackground(a.shape(0xfff1f6f2,16));m.setPadding(a.d(14),a.d(9),a.d(14),a.d(9));
+  LinearLayout m=a.box(true);m.setBackground(a.shape(AppTheme.tone(0xfff1f6f2,0xff1b2827),16));m.setPadding(a.d(14),a.d(9),a.d(14),a.d(9));
   a.add(m,a.txt(label,12,SOFT,false),-1,-2,0,0);a.add(m,a.txt(value,20,INK,true),-1,-2,0,2);return m;
  }
  void renderBatteryHistory(BatteryHistory h,ArrayList<BatteryHistory.ChargeSession> sessions){
@@ -494,7 +595,7 @@ class Lab {
   LinearLayout header=row(box);header.setPadding(a.d(2),0,a.d(2),0);
   a.add(header,a.txt("充电记录",21,INK,true),0,-2,1,0);
   a.add(header,a.txt("共 "+sessions.size()+" 段"+(active?" · 正在记录":""),12,SOFT,false),-2,-2,0,4);
-  TextView toggle=a.txt(chargeSessionsExpanded?"收起 ▴":"展开 ▾",12,DARK,true);
+  TextView toggle=a.txt(chargeSessionsExpanded?"收起 ▴":"展开 ▾",12,AppTheme.tone(DARK,0xffb4f0db),true);
   toggle.setGravity(Gravity.CENTER);toggle.setBackground(a.shape(MINT,12));toggle.setPadding(a.d(10),a.d(5),a.d(10),a.d(5));
   a.add(header,toggle,-2,-2,0,0);
   LinearLayout list=a.box(true);a.add(box,list,-1,-2,0,0);
@@ -507,16 +608,16 @@ class Lab {
   header.setOnClickListener(v->flip.run());toggle.setOnClickListener(v->flip.run());
   a.add(list,a.txt("每次自动记录单独保存；点一条查看功率、温度等趋势详情或删除。默认折叠，点「展开」查看每次充电。",13,SOFT,false),-1,-2,0,4);
   for(BatteryHistory.ChargeSession s:sessions){
-   LinearLayout item=a.box(false);item.setBackground(a.shape(0xfff4f8f5,12));item.setPadding(a.d(12),a.d(4),a.d(8),a.d(4));item.setMinimumHeight(a.d(42));
+   LinearLayout item=a.box(false);item.setBackground(a.shape(AppTheme.tone(0xfff4f8f5,0xff1b2827),12));item.setPadding(a.d(12),a.d(4),a.d(8),a.d(4));item.setMinimumHeight(a.d(42));
    a.add(list,item,-1,-2,0,2);
    TextView when=a.txt(android.text.format.DateFormat.format("yyyy-MM-dd HH:mm",s.startWall).toString(),14,INK,true);when.setSingleLine(true);when.setEllipsize(android.text.TextUtils.TruncateAt.END);
    a.add(item,when,0,-2,1,0);
-   if(s.active){TextView live=a.txt("记录中",11,DARK,true);live.setGravity(Gravity.CENTER);live.setBackground(a.shape(MINT,9));live.setPadding(a.d(7),a.d(3),a.d(7),a.d(3));a.add(item,live,-2,-2,0,3);}
+   if(s.active){TextView live=a.txt("记录中",11,AppTheme.tone(DARK,0xffb4f0db),true);live.setGravity(Gravity.CENTER);live.setBackground(a.shape(MINT,9));live.setPadding(a.d(7),a.d(3),a.d(7),a.d(3));a.add(item,live,-2,-2,0,3);}
    double delta=s.deltaPct();String deltaText=Double.isFinite(delta)?(delta>=0?"+":"")+String.format(Locale.US,"%.0f%%",delta):"—";
    TextView summary=a.txt(compactDuration(s.durationMs)+" · "+deltaText+" · "+Sample.fmt(s.energyWh,2)+" Wh",12,SOFT,false);
    summary.setSingleLine(true);summary.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);a.add(item,summary,-2,-2,0,6);
    if(!s.active){
-    TextView delete=a.txt("×",19,0xff9a3f2e,true);delete.setGravity(Gravity.CENTER);delete.setBackground(a.shape(0xffffe9e0,12));
+    TextView delete=a.txt("×",19,AppTheme.tone(0xff9a3f2e,0xffffc09b),true);delete.setGravity(Gravity.CENTER);delete.setBackground(a.shape(AppTheme.tone(0xffffe9e0,0xff442f26),12));
     delete.setPadding(a.d(9),a.d(3),a.d(9),a.d(3));delete.setContentDescription("删除这条充电记录");
     // Show the confirmation after this tap has fully finished, so the same
     // pointer-up can never land on the dialog's positive button.
@@ -603,7 +704,7 @@ class Lab {
   }).show();
  }
  void batteryTile(LinearLayout parent,BatteryHistory.Mode m,boolean charging,boolean two){
-  int accent=charging?DARK:0xffb45124,fill=charging?0xffe3f2ed:0xffffeadc;
+  int accent=charging?DARK:AppTheme.tone(0xffb45124,0xffffc09b),fill=charging?AppTheme.tone(0xffe3f2ed,0xff204e43):AppTheme.tone(0xffffeadc,0xff442f26);
   LinearLayout t=a.box(true);t.setOrientation(LinearLayout.VERTICAL);t.setBackground(a.shape(fill,20));t.setPadding(a.d(16),a.d(14),a.d(16),a.d(15));t.setMinimumHeight(a.d(204));
   if(two)a.add(parent,t,0,-2,1,6);else a.add(parent,t,-1,-2,0,6);
   LinearLayout title=row(t);
@@ -701,17 +802,17 @@ class Lab {
   updateAutoStatus(r);
   boolean charging=Double.isFinite(r.chargeW)&&r.chargeW>0,discharging=Double.isFinite(r.dischargeW)&&r.dischargeW>0;
   double watts=charging?r.chargeW:discharging?r.dischargeW:Double.isFinite(r.netW)?Math.abs(r.netW):Double.NaN;
-  int accent=charging?DARK:discharging?0xffd45f2d:SOFT,inkAccent=charging?DARK:discharging?0xffb45124:SOFT;
+  int accent=charging?DARK:discharging?0xffd45f2d:SOFT,inkAccent=charging?DARK:discharging?AppTheme.tone(0xffb45124,0xffffc09b):SOFT;
   liveRing.setReading(r);
   liveState.setText(charging?"正在充电":discharging?(r.plugged!=0?"接电 · 净放电":"正在放电"):r.plugged!=0?"外接电源":"电池状态");
   livePowerValue.setText(Double.isFinite(watts)?Sample.fmt(watts,2)+" W":"—");livePowerValue.setTextColor(inkAccent);
   String temp=r.temperatureC>=0?Sample.fmt(r.temperatureC,1)+"°C":"温度 —",volt=r.voltageV>0?Sample.fmt(r.voltageV,3)+" V":"电压 —",plug=BatteryGauge.plugLabel(r.plugged);
    if(liveTempValue!=null){
-    liveTempValue.setText(temp);liveTempValue.setTextColor(SignalColors.batteryTemperatureOnLight(r.temperatureC));
+    liveTempValue.setText(temp);liveTempValue.setTextColor(AppTheme.battery(r.temperatureC));
     liveVoltValue.setText(volt);livePlugValue.setText(plug);
    }else if(liveDetail!=null){
     String tail="   ·   "+volt+"   ·   "+plug;android.text.SpannableStringBuilder detail=new android.text.SpannableStringBuilder(temp+tail);
-    if(r.temperatureC>=0)detail.setSpan(new android.text.style.ForegroundColorSpan(SignalColors.batteryTemperatureOnLight(r.temperatureC)),0,temp.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    if(r.temperatureC>=0)detail.setSpan(new android.text.style.ForegroundColorSpan(AppTheme.battery(r.temperatureC)),0,temp.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     liveDetail.setText(detail);
    }
   if(liveCurve!=null){

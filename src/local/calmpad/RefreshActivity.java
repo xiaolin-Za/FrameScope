@@ -11,6 +11,13 @@ import android.view.WindowManager;
  * (and immediately when the user switches the option off).
  */
 public abstract class RefreshActivity extends Activity {
+    private boolean night;
+    @Override protected void onCreate(android.os.Bundle state){
+        AppTheme.install(this);night=AppTheme.dark;
+        super.onCreate(state);
+        getWindow().getDecorView().setForceDarkAllowed(false);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Main.BG));
+    }
     private boolean baselineSaved;
     private int originalModeId;
     private float originalRefreshRate;
@@ -19,6 +26,7 @@ public abstract class RefreshActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if(night!=AppTheme.night(this)){recreate();return;}
         if (DisplayRefresh.isEnabled(this)) applyMaxRefreshRequest();
     }
 

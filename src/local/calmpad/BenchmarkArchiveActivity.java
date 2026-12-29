@@ -20,11 +20,11 @@ import java.util.Locale;
 
 /** Saved stress-run archive with full point-by-point curves and a scrubbable cursor. */
 public final class BenchmarkArchiveActivity extends RefreshActivity {
-    private static final int BG = 0xfff3f0e7, INK = 0xff173f37, SOFT = 0xff526c63;
-    private static final int MUTED = 0xff7c9187, WHITE = 0xfffefdf8, MINT = 0xffd1eee1;
-    private static final int ORANGE = 0xffef7547, TEAL = 0xff008b78, GOLD = 0xffb98514, BLUE = 0xff3975ac;
+    static int BG,INK,SOFT;
+    static int MUTED,WHITE,MINT;
+ static int ORANGE,TEAL,GOLD,BLUE;
     private static final int[] CORE_INK = {
-            0xff1e88b3, 0xff148f78, 0xff658500, 0xffb0800c,
+            0xff1e88b3, AppTheme.tone(0xff148f78,0xff8debcc), 0xff658500, 0xffb0800c,
             0xffc85b24, 0xffbf3d6b, 0xff7654b5, 0xff3f67b5
     };
     private float density;
@@ -258,4 +258,17 @@ public final class BenchmarkArchiveActivity extends RefreshActivity {
         add(c, chart, -1, dp(218), 0, 7);
         page.addView(c, cardParams());
     }
+
+ static void refreshPalette(){
+  ORANGE = 0xffef7547;
+  TEAL = AppTheme.tone(0xff008b78,0xff8debcc);
+  GOLD = 0xffb98514;
+  BLUE = 0xff3975ac;
+  BG = AppTheme.tone(0xfff3f0e7,0xff101918);
+  INK = AppTheme.tone(0xff173f37,0xffe9f6f2);
+  SOFT = AppTheme.tone(0xff526c63,0xffacbfb9);
+  MUTED = AppTheme.tone(0xff7c9187,0xffacbfb9);
+  WHITE = AppTheme.tone(0xfffefdf8,0xff1b2827);
+  MINT = AppTheme.tone(0xffd1eee1,0xff204e43);
+ }
 }

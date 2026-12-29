@@ -74,7 +74,7 @@ final class BatteryTrendView extends View {
   }
   float low=Float.MAX_VALUE,high=-Float.MAX_VALUE;
   for(int i=0;i<n;i++){float v=shownValues[i];if(Float.isFinite(v)){low=Math.min(low,v);high=Math.max(high,v);}}
-  if(high<low){p.setColor(0xff526760);p.setTextSize(13);c.drawText("这一方向没有有效读数",l,t+30,p);c.restore();return;}
+  if(high<low){p.setColor(AppTheme.tone(0xff526760,0xffacbfb9));p.setTextSize(13);c.drawText("这一方向没有有效读数",l,t+30,p);c.restore();return;}
   double yMin,yMax;
   if(kind==LEVEL){
    double pad=Math.max(1.5,(high-low)*.28);yMin=Math.max(0,Math.floor(low-pad));yMax=Math.min(100,Math.ceil(high+pad));
@@ -83,8 +83,8 @@ final class BatteryTrendView extends View {
   p.setTextAlign(Paint.Align.RIGHT);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);
   for(int j=0;j<=2;j++){
    float f=j/2f,y=t+(1f-f)*plotH;
-   p.setColor(0xffdce9e3);c.drawLine(l,y,r,y,p);
-   p.setColor(0xff526760);p.setStyle(Paint.Style.FILL);p.setTextSize(11.5f);
+   p.setColor(AppTheme.tone(0xffdce9e3,0xff243834));c.drawLine(l,y,r,y,p);
+   p.setColor(AppTheme.tone(0xff526760,0xffacbfb9));p.setStyle(Paint.Style.FILL);p.setTextSize(11.5f);
    c.drawText(yLabel(yMin+(yMax-yMin)*f),l-8,y+4,p);p.setStyle(Paint.Style.STROKE);
   }
   ArrayList<Path> lines=new ArrayList<>(),fills=new ArrayList<>();
@@ -113,8 +113,8 @@ final class BatteryTrendView extends View {
   for(Path f:fills)c.drawPath(f,p);
   p.setShader(null);p.setStyle(old);p.setColor(accent);p.setStrokeWidth(2.7f);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);
   for(Path path:lines)c.drawPath(path,p);
-  p.setStyle(Paint.Style.FILL);p.setColor(0xfffdfefb);c.drawCircle(lastX,lastY,4.8f,p);p.setColor(accent);c.drawCircle(lastX,lastY,2.9f,p);
-  p.setColor(0xff526760);p.setTextSize(11.5f);p.setStyle(Paint.Style.FILL);
+  p.setStyle(Paint.Style.FILL);p.setColor(AppTheme.tone(0xfffdfefb,0xff1b2827));c.drawCircle(lastX,lastY,4.8f,p);p.setColor(accent);c.drawCircle(lastX,lastY,2.9f,p);
+  p.setColor(AppTheme.tone(0xff526760,0xffacbfb9));p.setTextSize(11.5f);p.setStyle(Paint.Style.FILL);
   long displayEnd=smooth?cutoff:lastSegTime;
   p.setTextAlign(Paint.Align.LEFT);c.drawText("00:00",l,h-8,p);
   p.setTextAlign(Paint.Align.CENTER);c.drawText(Lab.duration(displayEnd/2),l+plotW/2,h-8,p);

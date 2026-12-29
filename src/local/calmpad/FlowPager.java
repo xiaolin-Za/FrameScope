@@ -30,7 +30,7 @@ final class FlowPager {
  }
  boolean reserved(View v,float x,float y){
   if(!inside(v,x,y))return false;
-  if(v instanceof Plot||v instanceof ArchiveChartView||v instanceof AbsSeekBar||v instanceof EditText||
+  if(v instanceof Plot||v instanceof FramePlot||v instanceof ArchiveChartView||v instanceof AbsSeekBar||v instanceof EditText||
      v instanceof HorizontalScrollView||v instanceof android.widget.Switch)return true;
   if(v instanceof ViewGroup){
    ViewGroup g=(ViewGroup)v;
@@ -131,9 +131,9 @@ final class FlowPager {
   float end=commit?-dir*width:0;
   float from=offset,delta=end-from;
   if(Math.abs(delta)<.5f||!ValueAnimator.areAnimatorsEnabled()){finish(commit);return;}
-  int ms=PageSwipe.duration(Math.abs(delta)/width,vx/width);
+  int ms=a.navTime(PageSwipe.duration(Math.abs(delta)/width,vx/width));
   float slope=Math.min(3f,Math.max(0f,vx*ms/1000f/delta));
-  if(Math.abs(vx)<density*160)slope=owned?.4f:.2f;
+  if(Math.abs(vx)<density*160)slope=owned?.74f:.36f;
   final float s=slope;
   ValueAnimator next=ValueAnimator.ofFloat(0,1);animator=next;
   next.setDuration(ms);next.setInterpolator(new LinearInterpolator());

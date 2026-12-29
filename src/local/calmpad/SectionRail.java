@@ -10,9 +10,9 @@ import java.util.function.IntConsumer;
 /** Text-first version of the navigation motion. The rail has no background. */
 final class SectionRail extends LinearLayout {
  final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
- final Path path=new Path();
+ final NavPaint fx=new NavPaint();
  final float unit;
- final LinearGradient light=new LinearGradient(0,0,0,1,0xa184e5be,0x0077d6bd,Shader.TileMode.CLAMP);
+ final Shader glass=new LinearGradient(0,0,0,1,new int[]{AppTheme.tone(0xffd0f3e6,0xff204e43),AppTheme.tone(0xffaee6d3,0xff204e43)},null,Shader.TileMode.CLAMP);
  int mode,index,from,to;
  float phase=1f;
  ValueAnimator animator;
@@ -30,12 +30,12 @@ final class SectionRail extends LinearLayout {
  void clearAnim(){if(animator!=null){animator.cancel();animator=null;}}
  void style(int style){mode=style;select(index,false);}
  void select(int target,boolean slide){
-  int old=index;index=target;clearAnim();
+  int old=index;float resume=to==target&&from==index?phase:0;index=target;clearAnim();
   for(int i=0;i<getChildCount();i++){View item=getChildAt(i);item.setSelected(i==index);item.setBackground(null);}
   from=old;to=index;
   if(slide&&old!=target&&ValueAnimator.areAnimatorsEnabled()){
-   animator=ValueAnimator.ofFloat(0,1);animator.setDuration(280);animator.setInterpolator(NavTrack.EASE);
-   animator.addUpdateListener(v->at(v.getAnimatedFraction()));animator.start();
+   animator=ValueAnimator.ofFloat(resume,1);animator.setDuration(NavTrack.duration(getContext(),Math.round(295*(1-resume))));animator.setInterpolator(NavTrack.EASE);
+   animator.addUpdateListener(v->at((Float)v.getAnimatedValue()));animator.start();
   }else at(1);
  }
  void start(int destination){clearAnim();from=index;to=destination;at(0);}
@@ -45,9 +45,10 @@ final class SectionRail extends LinearLayout {
    if(!(getChildAt(i) instanceof TextView))continue;
    TextView item=(TextView)getChildAt(i);
    float mix=from==to?(i==to?1:0):i==from?1-p:i==to?p:0;
-   int color=mode==0?Motion.blend(0xff29453f,0xffffffff,mix):Motion.blend(0xff4a625b,0xff00553e,mix);
+   int color=mode==0?Motion.blend(AppTheme.tone(0xff29453f,0xffe9f6f2),0xffffffff,mix):Motion.blend(AppTheme.tone(0xff4a625b,0xffacbfb9),AppTheme.tone(0xff00553e,0xff8debcc),mix);
    if(color!=item.getCurrentTextColor())item.setTextColor(color);
-   item.setTranslationY(mode==2&&from!=to&&i==to?-unit*2*4*p*(1-p):0);
+   float lift=mode==2&&from!=to?mix*4*p*(1-p):0;
+   item.setTranslationY(mode==3?-unit*1.5f:mode==1?unit*1.0f:-unit*2.6f*lift);
   }
   invalidate();
  }
@@ -68,27 +69,25 @@ final class SectionRail extends LinearLayout {
    if(from!=to)r(c,x0,h/2,a.getWidth(),a.getHeight(),Color.argb((int)(255*(1-p)),9,104,94));
    r(c,x1,h/2,b.getWidth(),b.getHeight(),Color.argb((int)(255*p),9,104,94));
   }else if(mode==1){
-   float tail=x-Math.signum(x1-x0)*spin*span*.61f,y=h*.07f;
-   c.save();c.translate(0,y);c.scale(1,h*.92f);
-   path.rewind();path.moveTo(x-span*.51f,0);path.lineTo(x+span*.51f,0);
-   path.lineTo(tail+width*.49f,1);path.lineTo(tail-width*.49f,1);path.close();
-   paint.setColor(-1);paint.setShader(light);c.drawPath(path,paint);paint.setShader(null);c.restore();
-   r(c,x,y,span,3*u,0xff0a8965);
+   c.save();c.scale(u,u);
+   fx.light(c,x/u,3,h/u-4,Math.min(115,width/u*1.11f),-Math.signum(x1-x0)*spin*span/u*.69f);
+   c.restore();
   }else if(mode==2){
-   float mid=h*.5f-spin*u*2;
-   r(c,x,mid,width*.91f-spin*width*.22f,h*(.82f-.18f*spin),0xffc2efdc);
-   float gap=span*(.35f+spin*.5f);
-   r(c,x-gap,mid+h*.35f,span*.76f,3*u,0xff10775a);
-   r(c,x+gap,mid+h*.35f,span*.76f,3*u,0xff10775a);
+   float half=Math.min(width*.455f,69*u)*(1-.23f*spin);
+   float y=h*.51f-spin*u*2.7f;
+   float ry=Math.min(h*.395f,half);
+   c.save();c.translate(x,y);c.scale(half,ry);
+   paint.setColor(-1);paint.setShader(glass);c.drawRoundRect(-1,-1,1,1,ry/half,1,paint);paint.setShader(null);c.restore();
+   if(spin>.001f){
+    float gap=half+4*u;
+    r(c,x-gap,y,u*4,spin*12*u,0xff68caae);r(c,x+gap,y,u*4,spin*12*u,0xff68caae);
+   }
   }else{
-   float y=h-5*u,radius=3*u,lag=Math.min(width*.54f,Math.abs(x1-x0)*.46f)*spin;
-   float len=span*(1-.73f*spin);
-   float l=x-lag*.50f-len*.5f,t=x+lag*.50f+len*.5f;
-   float rr=radius*(1+.30f*spin),neck=rr*(1-.8f*spin);
-   path.rewind();path.moveTo(l,y-rr);path.cubicTo(l+len*.5f,y-rr,x-lag*.19f,y-neck,x,y-neck);
-   path.cubicTo(x+lag*.19f,y-neck,t-len*.5f,y-rr,t,y-rr);path.lineTo(t,y+rr);
-   path.cubicTo(t-len*.5f,y+rr,x+lag*.19f,y+neck,x,y+neck);path.cubicTo(x-lag*.19f,y+neck,l+len*.5f,y+rr,l,y+rr);path.close();
-   paint.setColor(0xff103e3b);c.drawPath(path,paint);c.drawCircle(l,y,rr,paint);c.drawCircle(t,y,rr,paint);
+   // Use the same continuous ink contour at underline scale.
+   float scale=Math.min(1.25f,span/(27*u)),s=scale*(1f-.66f*spin);
+   c.save();c.translate(x,h-u*5);c.scale(u*s,u*.54f);
+   fx.ink(c,(x0-x)/(u*s),(x1-x)/(u*s),0,8.3f,p);
+   c.restore();
   }
  }
  // In the benchmark Activity only the mode selector itself owns horizontal swipes.
@@ -109,7 +108,10 @@ final class SectionRail extends LinearLayout {
   else if(e.getActionMasked()==1||e.getActionMasked()==3){
    swiping=false;
    if(e.getActionMasked()==1&&Math.abs(dx)>30*unit&&target!=index)action.accept(target);
-   else select(index,false);
+   else if(to!=index&&phase>0&&ValueAnimator.areAnimatorsEnabled()){
+    clearAnim();animator=ValueAnimator.ofFloat(phase,0);animator.setDuration(165);animator.setInterpolator(NavTrack.EASE);
+    animator.addUpdateListener(v->at((Float)v.getAnimatedValue()));animator.start();
+   }else select(index,false);
   }
   return true;
  }

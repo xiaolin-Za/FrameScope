@@ -33,13 +33,17 @@ jar.exe uf build\base.apk -C build\dex classes.dex -C build lib/arm64-v8a/libtid
 Assert-Result
 zipalign.exe -f 4 build\base.apk build\aligned.apk
 Assert-Result
-if(!(Test-Path build\local.p12)){
+$keyDir=if($env:FRAMESCOPE_KEY_DIR){$env:FRAMESCOPE_KEY_DIR}else{"$PSScriptRoot\build"}
+$keyFile=Join-Path $keyDir 'local.p12'
+$keyPass=Join-Path $keyDir 'key.dpapi'
+if($env:FRAMESCOPE_KEY_DIR -and (!(Test-Path $keyFile) -or !(Test-Path $keyPass))){throw 'Configured signing key not available'}
+if(!(Test-Path $keyFile)){
 $env:CALMPASS=[Guid]::NewGuid().ToString('N')
 $env:CALMPASS | ConvertTo-SecureString -AsPlainText -Force | ConvertFrom-SecureString | Set-Content build\key.dpapi
 keytool.exe -genkeypair -alias calm -keystore build\local.p12 -storepass:env CALMPASS -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CalmPad Local"
 Assert-Result
-}else{$env:CALMPASS=[Net.NetworkCredential]::new('',(Get-Content build\key.dpapi | ConvertTo-SecureString)).Password}
-java.exe -jar "$bt\lib\apksigner.jar" sign --ks build\local.p12 --ks-pass env:CALMPASS --out CalmPad.apk build\aligned.apk
+}else{$env:CALMPASS=[Net.NetworkCredential]::new('',(Get-Content $keyPass | ConvertTo-SecureString)).Password}
+java.exe -jar "$bt\lib\apksigner.jar" sign --ks $keyFile --ks-pass env:CALMPASS --out CalmPad.apk build\aligned.apk
 Assert-Result
 Remove-Item Env:CALMPASS
 java.exe -jar "$bt\lib\apksigner.jar" verify --verbose CalmPad.apk

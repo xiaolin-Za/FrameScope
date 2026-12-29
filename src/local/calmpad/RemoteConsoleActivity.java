@@ -90,7 +90,7 @@ public final class RemoteConsoleActivity extends RefreshActivity {
             return i;
         });
 
-        TextView back = action("‹ 返回", 0xffe1eee7, Main.DARK, v -> finish());
+        TextView back = action("‹ 返回", AppTheme.tone(0xffe1eee7,0xff243834), Main.DARK, v -> finish());
         back.setPadding(dp(14), dp(8), dp(14), dp(8));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(92), -2);
         root.addView(back, bp);
@@ -102,11 +102,11 @@ public final class RemoteConsoleActivity extends RefreshActivity {
         add(relay, text("受测端代理", 19, Main.INK, true), 0);
         add(relay, text("在要被测试的手机上启动。帧迹通过本机 Shizuku 只读采集，再经 USB 网络回传给主机；"
                 + "不需要 Root，不修改系统设置，不启动或停止受测应用。", 13, Main.SOFT, false), 8);
-        add(relay, text("运行状态", 11, 0xff72867e, true), 15);
+        add(relay, text("运行状态", 11, AppTheme.tone(0xff72867e,0xffacbfb9), true), 15);
         stateText = text("未启动", 16, Main.DARK, true);
         stateText.setTextIsSelectable(true);
         add(relay, stateText, 3);
-        add(relay, text("本次配对码", 11, 0xff72867e, true), 15);
+        add(relay, text("本次配对码", 11, AppTheme.tone(0xff72867e,0xffacbfb9), true), 15);
         pinText = text("—", 30, 0xffaf5e37, true);
         pinText.setLetterSpacing(0.10f);
         pinText.setTextIsSelectable(true);
@@ -117,7 +117,7 @@ public final class RemoteConsoleActivity extends RefreshActivity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         startBtn = action("启动代理", Main.DARK, 0xffffffff, v -> startAgent());
-        stopBtn = action("停止代理", 0xffe5eee9, Main.DARK, v -> stopAgent());
+        stopBtn = action("停止代理", AppTheme.tone(0xffe5eee9,0xff243834), Main.DARK, v -> stopAgent());
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(0, -2, 1);
         ap.rightMargin = dp(6);
         actions.addView(startBtn, ap);

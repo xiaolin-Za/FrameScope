@@ -168,7 +168,7 @@ final class ArchiveChartView extends View {
             paint.setStyle(Paint.Style.FILL);
             paint.setTextSize(d(11f));
             float tx = d(9);
-            paint.setColor(0xff173f37);
+            paint.setColor(AppTheme.tone(0xff173f37,0xffe9f6f2));
             String time = "回看 " + fmtTime(cursorTime) + "  ";
             canvas.drawText(time, tx, d(18), paint);
             tx += paint.measureText(time);

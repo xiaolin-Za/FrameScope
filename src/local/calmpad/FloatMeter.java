@@ -10,10 +10,50 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.regex.*;
 public class FloatMeter extends Service {
+ final ExecutorService framePoll=Executors.newSingleThreadExecutor();
+ FrameFeed feed;
+ long startedUs;
+ final Runnable pollFrames=this::captureFrames;
+ void captureFrames(){
+  final FrameFeed target=feed;
+  final IBridge api=remote;
+  if(closed||target==null||api==null)return;
+  if(!getSystemService(PowerManager.class).isInteractive()||getSystemService(KeyguardManager.class).isKeyguardLocked()){
+   timer.postDelayed(pollFrames,1200);return;
+  }
+  long tick=SystemClock.elapsedRealtime();
+  framePoll.execute(()->{
+   String response;
+   try{response=api.call(14,"",0);}catch(Exception ignored){response="";}
+   String reply=response;
+   long ns=System.nanoTime(),us=SystemClock.elapsedRealtimeNanos()/1000;
+   timer.post(()->{
+    if(closed||feed!=target)return;
+    String[] header=reply.split("\\n",3);
+    if(header.length>1&&!header[1].isEmpty()){
+     if(recApp.isEmpty()&&recordable(header[1])){
+      recApp=header[1];prefs.edit().putString(appKey(file),recApp).apply();
+     }
+     if(!recApp.isEmpty()){
+      if(!target.accept(reply,ns,us-startedUs)){finishLog("前台应用已切换，已保存到「记录」");return;}
+      if(target.full())flushFrames();
+     }
+    }
+    long period=recApp.isEmpty()?500:250;
+    timer.postDelayed(pollFrames,Math.max(50,period-(SystemClock.elapsedRealtime()-tick)));
+   });
+  });
+ }
+ void flushFrames(){
+  if(feed==null||writer==null)return;
+  Sample last=feed.drain(null,feed.stamp());
+  if(last!=null)writer.add(last,System.nanoTime(),feed.stamp());
+ }
+ final ExecutorService storage=Executors.newSingleThreadExecutor();
  static volatile boolean active;
  static volatile IBridge remote;
  WindowManager wm; WindowManager.LayoutParams lp;
- Hud root;FpsHud fpsRoot;WindowManager.LayoutParams fpsLp;static FloatMeter instance;Sample.Reader reader;java.io.File file;long start;java.io.BufferedWriter writer;int samples;
+ Hud root;FpsHud fpsRoot;WindowManager.LayoutParams fpsLp;static FloatMeter instance;Sample.Reader reader;java.io.File file;long start;RecordingSink writer;
  Handler timer=new Handler(Looper.getMainLooper());
  ExecutorService pool=Executors.newSingleThreadExecutor();
  SharedPreferences prefs;
@@ -45,17 +85,25 @@ public class FloatMeter extends Service {
  void record(){
   if(file!=null){finishLog();return;}
   try{
-   start=SystemClock.elapsedRealtime();samples=0;recApp="";
+   startedUs=SystemClock.elapsedRealtimeNanos()/1000;start=startedUs/1000;recApp="";
    file=new java.io.File(getFilesDir(),"run-"+System.currentTimeMillis()+".csv");
-   writer=new java.io.BufferedWriter(new java.io.FileWriter(file));writer.write(Sample.columns);writer.newLine();writer.flush();
+   java.io.File target=file;
+   writer=new RecordingSink(target,storage,()->timer.post(()->{if(file==target)finishLog();}));
+   feed=new FrameFeed();timer.post(pollFrames);
    root.invalidate();if(fpsRoot!=null)fpsRoot.invalidate();Toast.makeText(this,"开始记录帧率与性能；切换应用会自动保存",Toast.LENGTH_SHORT).show();
   }catch(Exception e){finishLog();Toast.makeText(this,"无法创建记录",Toast.LENGTH_SHORT).show();}
  }
   static String appKey(java.io.File f){return "recapp:"+f.getName();}
   void finishLog(){finishLog("已保存到「记录」");}
   void finishLog(String saved){
-  if(writer!=null)try{writer.close();}catch(Exception ignored){}
-   if(file!=null){if(samples==0)file.delete();Toast.makeText(this,samples>0?saved:"没有有效样本",Toast.LENGTH_SHORT).show();}
+  timer.removeCallbacks(pollFrames);flushFrames();feed=null;
+  if(writer!=null){
+   java.io.File target=file;
+   writer.finish(n->timer.post(()->{
+    if(n==0)prefs.edit().remove(appKey(target)).apply();
+    Toast.makeText(getApplicationContext(),n<0?"写入中断，记录可能不完整":n==0?"没有有效样本":saved,Toast.LENGTH_SHORT).show();
+   }));
+  }
     writer=null;file=null;recApp="";if(root!=null)root.invalidate();if(fpsRoot!=null)fpsRoot.invalidate();
   }
   boolean recordable(String pkg){
@@ -127,28 +175,24 @@ public class FloatMeter extends Service {
   IBridge a=remote;
   if(a==null||!a.asBinder().isBinderAlive()){Toast.makeText(this,"特权连接已断开，监测已停止",Toast.LENGTH_SHORT).show();stopSelf();return;}
    boolean th=root.thread&&!root.mini,pr=root.proc&&!root.mini,frames=file!=null||prefs.getBoolean("fps_window",true)||(prefs.getLong("fields",Sample.DEFAULT)&4097L)!=0;
-  long tick=SystemClock.elapsedRealtime();java.io.File current=file;
+  long tick=SystemClock.elapsedRealtime();java.io.File current=file;FrameFeed session=feed;String currentPackage=recApp;
   pool.execute(()->{
    try{
-    Sample s=reader.take(a,pr,th,frames);
+    Sample s=reader.take(a,pr,th,frames,session==null?null:"-\n"+currentPackage);
+    long captureNs=System.nanoTime();
     timer.post(()->{
      if(closed)return;
-      root.push(s);if(fpsRoot!=null)fpsRoot.invalidate();
-     if(file!=null&&current==file&&s.app!=null&&!s.app.isEmpty()){
-      boolean accept=true;
-      if(recApp.isEmpty()){
-       if(recordable(s.app)){recApp=s.app;prefs.edit().putString(appKey(file),recApp).commit();}
-       else accept=false;
-      }else if(!recApp.equals(s.app)){
-       finishLog("前台应用已切换，已保存到「记录」");accept=false;
-      }
-      if(accept)try{s.time=SystemClock.elapsedRealtime()-start;writer.write(s.csv());writer.newLine();writer.flush();samples++;}
-       catch(Exception e){finishLog();Toast.makeText(this,"记录写入中断",Toast.LENGTH_SHORT).show();}
+     long elapsed=Math.max(0,SystemClock.elapsedRealtimeNanos()/1000-startedUs);
+     if(current==file&&session!=null&&feed==session&&writer!=null){
+      Sample row=session.drain(s,elapsed);
+      if(row!=null)writer.add(row,captureNs,elapsed);
      }
+     root.push(s);if(fpsRoot!=null)fpsRoot.invalidate();
     });
    }catch(Exception ignored){}
    timer.post(()->{if(!closed)timer.postDelayed(loop,Math.max(65,Sample.interval(prefs,1000)-(SystemClock.elapsedRealtime()-tick)));});
   });
  }
- public void onDestroy(){closed=true;active=false;instance=null;hudShown=false;finishLog();timer.removeCallbacksAndMessages(null);pool.shutdownNow();if(fpsRoot!=null&&fpsRoot.isAttachedToWindow())wm.removeView(fpsRoot);fpsRoot=null;fpsLp=null;if(root!=null&&root.isAttachedToWindow())wm.removeView(root);stopForeground(STOP_FOREGROUND_REMOVE);remote=null;Main.onHudStateChanged();super.onDestroy();}
+ public void onDestroy(){closed=true;active=false;instance=null;hudShown=false;finishLog();storage.shutdown();timer.removeCallbacksAndMessages(null);pool.shutdownNow();framePoll.shutdownNow();if(fpsRoot!=null&&fpsRoot.isAttachedToWindow())wm.removeView(fpsRoot);fpsRoot=null;fpsLp=null;if(root!=null&&root.isAttachedToWindow())wm.removeView(root);stopForeground(STOP_FOREGROUND_REMOVE);remote=null;Main.onHudStateChanged();super.onDestroy();}
 }
+

@@ -74,18 +74,18 @@ public class GpuLabActivity extends RefreshActivity {
                     + "结果卡同时显示最近一次完整闪测的「本次」分数和历史最高的「最高」分数，两者都保存在本机，重启应用后仍保留。清空测试档案会同时清空最高分。\n\n"
                     + "只有标准「一轮体检」会生成算力分。烤机使用自定义内核和时长，不生成这项分数。双烤时 CPU 与 GPU 同时加载，但页面 GFLOPS、平均值和峰值只统计 GPU 内核，并同时记录最高 GPU 与 CPU 温度。潮汐环站在独立的 3D 渲染入口计分。";
 
-    private static final int BG = 0xfff3f0e7;
-    private static final int INK = 0xff173f37;
-    private static final int SOFT = 0xff526c63;
-    private static final int MUTED = 0xff7c9187;
-    private static final int LINE = 0xffe4e7dd;
-    private static final int WHITE = 0xfffefdf8;
+    static int BG;
+    static int INK;
+    static int SOFT;
+    static int MUTED;
+    static int LINE;
+    static int WHITE;
     private static final int DARK = 0xff093f38;
-    private static final int MINT = 0xffd1eee1;
+    static int MINT;
     private static final int ORANGE = 0xffff9a59;
     private static final int CORAL = 0xffe86f45;
     private static final int GOLD = 0xffefc16a;
-    private static final int TEAL = 0xff0a7668;
+    static int TEAL;
     private static final int BLUE = 0xff4d84b5;
 
     private static final int[] DURATIONS = {30, 60, 180};
@@ -391,7 +391,7 @@ public class GpuLabActivity extends RefreshActivity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                AppTheme.dark?0:(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         perfRequestOptIn = prefs.getBoolean(PERF_OPT_IN, false);
         perfHeld = prefs.getBoolean(PERF_HELD, false);
@@ -653,9 +653,9 @@ public class GpuLabActivity extends RefreshActivity {
             LinearLayout phoneHeader = colBox();
             phoneHeader.setGravity(Gravity.TOP);
             LinearLayout topRow = rowBox();
-            TextView back = text("‹  帧迹", 14, DARK, true);
+            TextView back = text("‹  帧迹", 14, AppTheme.tone(DARK,0xffb4f0db), true);
             back.setGravity(Gravity.CENTER);
-            back.setBackground(roundedStroke(WHITE, 0xffdce5dc, 18));
+            back.setBackground(roundedStroke(WHITE, AppTheme.tone(0xffdce5dc,0xff243834), 18));
             back.setPadding(dp(12), 0, dp(12), 0);
             back.setOnClickListener(v -> finish());
             add(topRow, back, dp(72), dp(38), 0);
@@ -663,7 +663,7 @@ public class GpuLabActivity extends RefreshActivity {
             LinearLayout titleCol = colBox();
             titleCol.setGravity(Gravity.CENTER_VERTICAL);
             add(titleCol, text("算力测试", 24, INK, true), -2, -2, 0);
-            add(titleCol, text("CPU / GPU 算力实验室", 11, 0xffa74425, true), -2, -2, 0);
+            add(titleCol, text("CPU / GPU 算力实验室", 11, AppTheme.tone(0xffa74425,0xffffc09b), true), -2, -2, 0);
             addM(topRow, titleCol, 0, -2, 1, 9, 0, 0, 0);
             add(phoneHeader, topRow, -1, -2, 0);
             LinearLayout deviceBox = colBox();
@@ -678,9 +678,9 @@ public class GpuLabActivity extends RefreshActivity {
             return;
         }
         LinearLayout header = rowBox();
-        TextView back = text("‹  帧迹", 14, DARK, true);
+        TextView back = text("‹  帧迹", 14, AppTheme.tone(DARK,0xffb4f0db), true);
         back.setGravity(Gravity.CENTER);
-        back.setBackground(roundedStroke(WHITE, 0xffdce5dc, 18));
+        back.setBackground(roundedStroke(WHITE, AppTheme.tone(0xffdce5dc,0xff243834), 18));
         back.setPadding(dp(14), 0, dp(14), 0);
         back.setOnClickListener(v -> finish());
         add(header, back, dp(76), dp(38), 0);
@@ -690,9 +690,9 @@ public class GpuLabActivity extends RefreshActivity {
         titleCol.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout titleRow = rowBox();
         add(titleRow, text("算力测试", 28, INK, true), -2, -2, 0);
-        TextView badge = text("CPU / GPU 算力实验室", 11, 0xffa74425, true);
+        TextView badge = text("CPU / GPU 算力实验室", 11, AppTheme.tone(0xffa74425,0xffffc09b), true);
         badge.setGravity(Gravity.CENTER);
-        badge.setBackground(rounded(0xffffe3d2, 10));
+        badge.setBackground(rounded(AppTheme.tone(0xffffe3d2,0xff442f26), 10));
         badge.setPadding(dp(10), dp(4), dp(10), dp(4));
         addM(titleRow, badge, -2, -2, 0, 10, 2, 0, 0);
         add(titleCol, titleRow, -2, -2, 0);
@@ -735,7 +735,7 @@ public class GpuLabActivity extends RefreshActivity {
         heroUnit = text("GFLOPS", 17, GOLD, true);
         addM(valueRow, heroUnit, -2, -2, 0, 8, 23, 0, 0);
         addM(content, valueRow, -1, -2, 0, 0, 2, 0, 0);
-        heroLabel = text("稳定烤机 · 选择内核与时长", 14, MINT, true);
+        heroLabel = text("稳定烤机 · 选择内核与时长", 14, 0xffd1eee1, true);
         addM(content, heroLabel, -1, -2, 0, 0, 3, 0, 0);
         heroSub = text("CPU 浮点专项 · GPU 算力专项 · CPU + GPU 双烤", 11, 0xffa9c9bd, false);
         addM(content, heroSub, -1, -2, 0, 0, 5, 0, 0);
@@ -769,13 +769,13 @@ public class GpuLabActivity extends RefreshActivity {
         quickStatus = text("待命", 11, SOFT, true);
         quickStatus.setGravity(Gravity.CENTER);
         quickStatus.setPadding(dp(12), dp(5), dp(12), dp(5));
-        setPill(quickStatus, "待命", 0xffe6eee8, SOFT);
+        setPill(quickStatus, "待命", AppTheme.tone(0xffe6eee8,0xff243834), SOFT);
         add(head, quickStatus, -2, -2, 0);
         addM(card, head, -1, -2, 0, 0, 0, 0, 3);
         addM(card, text("向量、半精度、矩阵、整数与内存带宽，五项一次跑完并生成算力分。",
                 12, SOFT, false), -1, -2, 0, 0, 0, 0, 7);
         LinearLayout scoreBox = rowBox();
-        scoreBox.setBackground(rounded(0xfffff1da, 18));
+        scoreBox.setBackground(rounded(AppTheme.tone(0xfffff1da,0xff442f26), 18));
         scoreBox.setPadding(dp(14), dp(10), dp(16), dp(10));
         scoreBox.setOnClickListener(v -> showScoreInfo());
         LinearLayout scoreCopy = colBox();
@@ -790,7 +790,7 @@ public class GpuLabActivity extends RefreshActivity {
         latest.setGravity(Gravity.END);
         add(latest, text("本次", 10.5f, SOFT, true), -1, -2, 0);
         quickScore = text(quickLatestScore > 0 ? fmt0(quickLatestScore) + " 分" : "—",
-                27, 0xff8a4d17, true);
+                27, AppTheme.tone(0xff8a4d17,0xffffc09b), true);
         quickScore.setGravity(Gravity.END);
         add(latest, quickScore, -1, -2, 0);
         add(scores, latest, -2, -2, 0);
@@ -805,15 +805,15 @@ public class GpuLabActivity extends RefreshActivity {
         addM(scoreBox, scores, -2, -2, 0, 12, 0, 0, 0);
         addM(card, scoreBox, -1, -2, 0, 0, 10, 0, 2);
         quickRows[0] = quickRow("01", "FP32 单精度算力", "4 路 vec4 独立乘加 · 每轮 68.7 GFLOP",
-                0xffdff2e8, TEAL, "GFLOPS", "等待测试");
+                AppTheme.tone(0xffdff2e8,0xff204e43), TEAL, "GFLOPS", "等待测试");
         quickRows[1] = quickRow("02", "半精度 mediump", "同一内核负载 · 观察驱动半精度路径",
-                0xffffeadf, CORAL, "GFLOPS", "等待测试");
+                AppTheme.tone(0xffffeadf,0xff442f26), CORAL, "GFLOPS", "等待测试");
         quickRows[2] = quickRow("03", "FP32 矩阵向量", "mat4 × vec4 迭代 · 靠近图形矩阵运算",
-                0xffe9e8f7, 0xff665fbf, "GFLOPS", "等待测试");
+                AppTheme.tone(0xffe9e8f7,0xff243834), 0xff665fbf, "GFLOPS", "等待测试");
         quickRows[3] = quickRow("04", "INT32 整数吞吐", "uvec4 独立乘加 · 每轮 68.7 GOP",
-                0xffffefc9, 0xff956b12, "GOPS", "等待测试");
+                AppTheme.tone(0xffffefc9,0xff442f26), AppTheme.tone(0xff956b12,0xffffc09b), "GOPS", "等待测试");
         quickRows[4] = quickRow("05", "内存带宽", "64 MB 双缓冲拷贝 · 读写合计 128 MB / 轮",
-                0xffe5edf8, BLUE, "GB/s", "等待测试");
+                AppTheme.tone(0xffe5edf8,0xff263d50), BLUE, "GB/s", "等待测试");
         for (int i = 0; i < quickRows.length; i++) {
             if (i > 0) {
                 View divider = new View(this);
@@ -838,7 +838,7 @@ public class GpuLabActivity extends RefreshActivity {
             selected[k]=p.getInt("choice"+k,TideActivity.defaults[k]);
             for(int j=0;j<choices[k].length;j++){
                 TextView item=choices[k][j];boolean on=j==selected[k];
-                Motion.tint(item,on?0xff185a53:0xffecf1ef,on?0xffffffff:0xff38534f);
+                Motion.tint(item,on?0xff185a53:AppTheme.tone(0xffecf1ef,0xff1b2827),on?0xffffffff:AppTheme.tone(0xff38534f,0xffe9f6f2));
             }
         }
         int best=p.getInt(TideActivity.scoreKey(selected[1],selected[2],selected[0]==1),0);
@@ -864,14 +864,14 @@ public class GpuLabActivity extends RefreshActivity {
             LinearLayout line=rowBox();line.setGravity(Gravity.CENTER_VERTICAL);add(line,text(caption[k],12,SOFT,true),dp(44),-2,0);
             choices[k]=new TextView[labels[k].length];
             for(int j=0;j<labels[k].length;j++){
-                int row=k,col=j;TextView b=text(labels[k][j],12,0xff38534f,true);b.setBackground(rounded(0xffecf1ef,12));choices[k][j]=b;b.setGravity(Gravity.CENTER);
+                int row=k,col=j;TextView b=text(labels[k][j],12,AppTheme.tone(0xff38534f,0xffe9f6f2),true);b.setBackground(rounded(AppTheme.tone(0xffecf1ef,0xff1b2827),12));choices[k][j]=b;b.setGravity(Gravity.CENTER);
                 b.setOnClickListener(v->{getSharedPreferences(TideActivity.PREF,0).edit().putInt("choice"+row,col).apply();refreshTide();});
                 addM(line,b,0,dp(37),1,2,2,2,2);
             }
             add(card,line,-1,-2,0);
         }
         LinearLayout bottom=rowBox();
-        TextView preview=text("预览场景",14,INK,true);preview.setGravity(Gravity.CENTER);preview.setBackground(rounded(0xffdcece5,15));preview.setOnClickListener(v->openTide(false));
+        TextView preview=text("预览场景",14,INK,true);preview.setGravity(Gravity.CENTER);preview.setBackground(rounded(AppTheme.tone(0xffdcece5,0xff204e43),15));preview.setOnClickListener(v->openTide(false));
         addM(bottom,preview,0,dp(44),1,0,7,6,0);runTide=text("开始 3D 跑分",15,0xff11342d,true);runTide.setGravity(Gravity.CENTER);runTide.setBackground(rounded(0xff94eac6,15));runTide.setOnClickListener(v->openTide(true));addM(bottom,runTide,0,dp(44),2,0,7,0,0);add(card,bottom,-1,-2,0);
         addM(card,text("光追档位控制二次光线。OpenGL 用着色器求交，Vulkan 需 Ray Query。两种接口分开计分。",11,SOFT,false),-1,-2,0,0,6,0,0);
         refreshTide();return card;
@@ -927,7 +927,7 @@ public class GpuLabActivity extends RefreshActivity {
         stressStatus = text("未开始", 11, SOFT, true);
         stressStatus.setGravity(Gravity.CENTER);
         stressStatus.setPadding(dp(12), dp(5), dp(12), dp(5));
-        setPill(stressStatus, "未开始", 0xffe6eee8, SOFT);
+        setPill(stressStatus, "未开始", AppTheme.tone(0xffe6eee8,0xff243834), SOFT);
         add(head, stressStatus, -2, -2, 0);
         addM(card, head, -1, -2, 0, 0, 0, 0, 3);
         addM(card, text("CPU 与 GPU 各有可调内核，也可以双烤；看温度上来后还能留下多少算力。",
@@ -938,27 +938,27 @@ public class GpuLabActivity extends RefreshActivity {
         stressRail.action=this::selectStressMode;
         add(modeRow,stressRail,0,dp(40),1);
         gpuOnlyChip = kernelChip("GPU 专项", 90);
-        gpuOnlyChip.setBackground(rounded(0xffe9efe8, 11));
+        gpuOnlyChip.setBackground(rounded(AppTheme.tone(0xffe9efe8,0xff243834), 11));
         gpuOnlyChip.setOnClickListener(v -> selectStressMode(MODE_GPU));
         addM(stressRail, gpuOnlyChip, 0, dp(36), 1, 2, 1, 2, 1);
         cpuOnlyChip = kernelChip("CPU 专项", 90);
-        cpuOnlyChip.setBackground(rounded(0xffe9efe8, 11));
+        cpuOnlyChip.setBackground(rounded(AppTheme.tone(0xffe9efe8,0xff243834), 11));
         cpuOnlyChip.setOnClickListener(v -> selectStressMode(MODE_CPU));
         addM(stressRail, cpuOnlyChip, 0, dp(36), 1, 2, 1, 2, 1);
         dualBurnChip = kernelChip("CPU + GPU 双烤", 126);
-        dualBurnChip.setBackground(rounded(0xffe9efe8, 11));
+        dualBurnChip.setBackground(rounded(AppTheme.tone(0xffe9efe8,0xff243834), 11));
         dualBurnChip.setOnClickListener(v -> selectStressMode(MODE_DUAL));
         addM(stressRail, dualBurnChip, 0, dp(36), 1.32f, 2, 1, 2, 1);
         addM(card, modeRow, -1, -2, 0, 0, 2, 0, 0);
         stressModeNote = text("", 11.5f, SOFT, false);
         addM(card, stressModeNote, -1, -2, 0, 0, 5, 0, 0);
         LinearLayout perfBox = colBox();
-        perfBox.setBackground(rounded(0xfff4f6ef, 14));
+        perfBox.setBackground(rounded(AppTheme.tone(0xfff4f6ef,0xff1b2827), 14));
         perfBox.setPadding(dp(10), dp(7), dp(10), dp(7));
         perfChip = text("", 12, INK, true);
         perfChip.setGravity(Gravity.CENTER);
         perfChip.setPadding(dp(10), dp(6), dp(10), dp(6));
-        perfChip.setBackground(rounded(0xffe9efe8, 11));
+        perfChip.setBackground(rounded(AppTheme.tone(0xffe9efe8,0xff243834), 11));
         perfChip.setOnClickListener(v -> togglePerformanceRequest());
         addM(perfBox, perfChip, -2, -2, 0, 0, 0, 4, 0);
         perfStatus = text("", 11, SOFT, false);
@@ -973,7 +973,7 @@ public class GpuLabActivity extends RefreshActivity {
         for (int i = 0; i < DURATIONS.length; i++) {
             final int index = i;
             TextView chip = text(DURATIONS[i] + " 秒", 12, INK, true);
-            chip.setBackground(rounded(0xffe9efe8, 12));
+            chip.setBackground(rounded(AppTheme.tone(0xffe9efe8,0xff243834), 12));
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(dp(4), 0, dp(4), 0);
             chip.setOnClickListener(v -> selectDuration(index));
@@ -981,13 +981,13 @@ public class GpuLabActivity extends RefreshActivity {
             durationChips[i] = chip;
         }
         customDurationChip = text("自定义", 12, INK, true);
-        customDurationChip.setBackground(rounded(0xffe9efe8, 12));
+        customDurationChip.setBackground(rounded(AppTheme.tone(0xffe9efe8,0xff243834), 12));
         customDurationChip.setGravity(Gravity.CENTER);
         customDurationChip.setPadding(dp(4), 0, dp(4), 0);
         customDurationChip.setOnClickListener(v -> showCustomDurationDialog());
         addM(durations, customDurationChip, dp(phone ? 48 : 68), dp(32), 0, phone ? 4 : 6, 0, 0, 0);
         unlimitedDurationChip = text("永续", 12, INK, true);
-        unlimitedDurationChip.setBackground(rounded(0xffe9efe8, 12));
+        unlimitedDurationChip.setBackground(rounded(AppTheme.tone(0xffe9efe8,0xff243834), 12));
         unlimitedDurationChip.setGravity(Gravity.CENTER);
         unlimitedDurationChip.setPadding(dp(4), 0, dp(4), 0);
         unlimitedDurationChip.setOnClickListener(v -> {
@@ -997,7 +997,7 @@ public class GpuLabActivity extends RefreshActivity {
         addM(durations, unlimitedDurationChip, dp(phone ? 40 : 55), dp(32), 0, phone ? 4 : 6, 0, 0, 0);
         if (phone) addM(controls, durations, -1, -2, 0, 0, 0, 0, 0);
         else add(controls, new View(this), 0, 1, 1);
-        stressStart = text("▶ 开始烤机", 13, WHITE, true);
+        stressStart = text("▶ 开始烤机", 13, -1, true);
         stressStart.setGravity(Gravity.CENTER);
         stressStart.setBackground(rounded(DARK, 14));
         stressStart.setPadding(dp(13), 0, dp(13), 0);
@@ -1027,13 +1027,13 @@ public class GpuLabActivity extends RefreshActivity {
         addM(card, stressCpuStats, -1, -2, 0, 0, 10, 0, 0);
         stressCpuChart = new IgniteTrend(this);
         stressCpuChart.clear(stressDurationMs);
-        stressCpuChart.setColors(0x5500a88f, 0x0800a88f, 0xff008b78, 0x33008b78, 0xfff0fffa, 0xff008b78);
+        stressCpuChart.setColors(0x5500a88f, 0x0800a88f, AppTheme.tone(0xff008b78,0xff8debcc), 0x33008b78, 0xfff0fffa, AppTheme.tone(0xff008b78,0xff8debcc));
         addM(card, stressCpuChart, -1, dp(146), 0, 0, 7, 0, 0);
         stressProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         stressProgress.setMax(1000);
         stressProgress.setProgress(0);
         stressProgress.setProgressTintList(ColorStateList.valueOf(CORAL));
-        stressProgress.setProgressBackgroundTintList(ColorStateList.valueOf(0xffe5e7de));
+        stressProgress.setProgressBackgroundTintList(ColorStateList.valueOf(AppTheme.tone(0xffe5e7de,0xff243834)));
         addM(card, stressProgress, -1, dp(7), 0, 0, 5, 0, 0);
         stressStatusLine = text("等待点火。持续烤机会升温，建议保持通风并从 30 秒开始。", 11.5f, SOFT, false);
         addM(card, stressStatusLine, -1, -2, 0, 0, 4, 0, 0);
@@ -1054,14 +1054,14 @@ public class GpuLabActivity extends RefreshActivity {
         LinearLayout box = colBox();
         gpuChooserBox = box;
         box.setGravity(Gravity.TOP);
-        box.setBackground(rounded(0xfff4f6ef, 16));
+        box.setBackground(rounded(AppTheme.tone(0xfff4f6ef,0xff1b2827), 16));
         box.setPadding(dp(11), dp(8), dp(11), dp(9));
         add(box, text("GPU 内核  ·  算力专项", 12, INK, true), -1, -2, 0);
         LinearLayout first = rowBox();
         add(first, text("精度", 11.5f, MUTED, true), -2, -2, 0);
         precisionChips[0] = kernelChip("FP32", 50);
         precisionChips[1] = kernelChip("mediump", 78);
-        for (TextView chip : precisionChips) chip.setBackground(rounded(0xffe8efe9, 10));
+        for (TextView chip : precisionChips) chip.setBackground(rounded(AppTheme.tone(0xffe8efe9,0xff243834), 10));
         for (int i = 0; i < precisionChips.length; i++) {
             final int index = i;
             precisionChips[i].setOnClickListener(v -> selectPrecision(index));
@@ -1076,7 +1076,7 @@ public class GpuLabActivity extends RefreshActivity {
         for (int i = 0; i < widthChips.length; i++) {
             final int index = i;
             widthChips[i] = kernelChip(widthLabels[i], 43);
-            widthChips[i].setBackground(rounded(0xffe8efe9, 10));
+            widthChips[i].setBackground(rounded(AppTheme.tone(0xffe8efe9,0xff243834), 10));
             widthChips[i].setOnClickListener(v -> selectWidth(index));
             addM(first, widthChips[i], dp(43), dp(30), 0, 4, 0, 0, 0);
         }
@@ -1088,7 +1088,7 @@ public class GpuLabActivity extends RefreshActivity {
         for (int i = 0; i < opChips.length; i++) {
             final int index = i;
             opChips[i] = kernelChip(opLabels[i], weights[i]);
-            opChips[i].setBackground(rounded(0xffe8efe9, 10));
+            opChips[i].setBackground(rounded(AppTheme.tone(0xffe8efe9,0xff243834), 10));
             opChips[i].setOnClickListener(v -> selectOp(index));
             addM(second, opChips[i], dp(weights[i]), dp(30), 0, 5, 0, 0, 0);
         }
@@ -1103,7 +1103,7 @@ public class GpuLabActivity extends RefreshActivity {
         LinearLayout box = colBox();
         cpuChooserBox = box;
         box.setGravity(Gravity.TOP);
-        box.setBackground(rounded(0xfff4f6ef, 16));
+        box.setBackground(rounded(AppTheme.tone(0xfff4f6ef,0xff1b2827), 16));
         box.setPadding(dp(11), dp(8), dp(11), dp(9));
         add(box, text("CPU 内核  ·  浮点专项", 12, INK, true), -1, -2, 0);
         LinearLayout first = rowBox();
@@ -1112,7 +1112,7 @@ public class GpuLabActivity extends RefreshActivity {
         for (int i = 0; i < cpuPrecisionChips.length; i++) {
             final int index = i;
             cpuPrecisionChips[i] = kernelChip(precisions[i], 58);
-            cpuPrecisionChips[i].setBackground(rounded(0xffe8efe9, 10));
+            cpuPrecisionChips[i].setBackground(rounded(AppTheme.tone(0xffe8efe9,0xff243834), 10));
             cpuPrecisionChips[i].setOnClickListener(v -> selectCpuPrecision(index));
             addM(first, cpuPrecisionChips[i], dp(58), dp(30), 0, 5, 0, 0, 0);
         }
@@ -1126,7 +1126,7 @@ public class GpuLabActivity extends RefreshActivity {
         for (int i = 0; i < cpuThreadChips.length; i++) {
             final int index = i;
             cpuThreadChips[i] = kernelChip(threadLabels[i], threadWidths[i]);
-            cpuThreadChips[i].setBackground(rounded(0xffe8efe9, 10));
+            cpuThreadChips[i].setBackground(rounded(AppTheme.tone(0xffe8efe9,0xff243834), 10));
             cpuThreadChips[i].setOnClickListener(v -> selectCpuThread(index));
             addM(first, cpuThreadChips[i], dp(threadWidths[i]), dp(30), 0, 5, 0, 0, 0);
         }
@@ -1138,7 +1138,7 @@ public class GpuLabActivity extends RefreshActivity {
         for (int i = 0; i < cpuOpChips.length; i++) {
             final int index = i;
             cpuOpChips[i] = kernelChip(opLabels[i], weights[i]);
-            cpuOpChips[i].setBackground(rounded(0xffe8efe9, 10));
+            cpuOpChips[i].setBackground(rounded(AppTheme.tone(0xffe8efe9,0xff243834), 10));
             cpuOpChips[i].setOnClickListener(v -> selectCpuOp(index));
             addM(second, cpuOpChips[i], dp(weights[i]), dp(30), 0, 5, 0, 0, 0);
         }
@@ -1181,20 +1181,20 @@ public class GpuLabActivity extends RefreshActivity {
         for (int i = 0; i < cpuPrecisionChips.length; i++) {
             if (cpuPrecisionChips[i] == null) continue;
             boolean on = (i == 1) == cpuDouble;
-            Motion.tint(cpuPrecisionChips[i], on ? DARK : 0xffe8efe9, on ? WHITE : INK);
+            Motion.tint(cpuPrecisionChips[i], on ? DARK : AppTheme.tone(0xffe8efe9,0xff243834), on ? -1 : INK);
             cpuPrecisionChips[i].setAlpha(busy ? 0.55f : 1f);
         }
         int[] threadValues = {1, 2, 4, 0};
         for (int i = 0; i < cpuThreadChips.length; i++) {
             if (cpuThreadChips[i] == null) continue;
             boolean on = threadValues[i] == cpuThreadRequested;
-            Motion.tint(cpuThreadChips[i], on ? DARK : 0xffe8efe9, on ? WHITE : INK);
+            Motion.tint(cpuThreadChips[i], on ? DARK : AppTheme.tone(0xffe8efe9,0xff243834), on ? -1 : INK);
             cpuThreadChips[i].setAlpha(busy ? 0.55f : 1f);
         }
         for (int i = 0; i < cpuOpChips.length; i++) {
             if (cpuOpChips[i] == null) continue;
             boolean on = CpuBurner.OPS[i].equals(cpuOp);
-            Motion.tint(cpuOpChips[i], on ? 0xff0d6a5d : 0xffe8efe9, on ? WHITE : INK);
+            Motion.tint(cpuOpChips[i], on ? 0xff0d6a5d : AppTheme.tone(0xffe8efe9,0xff243834), on ? -1 : INK);
             cpuOpChips[i].setAlpha(busy ? 0.55f : 1f);
         }
         if (cpuKernelSummary != null) {
@@ -1268,17 +1268,17 @@ public class GpuLabActivity extends RefreshActivity {
     private void updateKernelChips() {
         for (int i = 0; i < precisionChips.length; i++) {
             boolean on = (i == 1) == kernelHalf;
-            Motion.tint(precisionChips[i], on ? DARK : 0xffe8efe9, on ? WHITE : INK);
+            Motion.tint(precisionChips[i], on ? DARK : AppTheme.tone(0xffe8efe9,0xff243834), on ? -1 : INK);
             precisionChips[i].setAlpha(busy ? 0.55f : 1f);
         }
         for (int i = 0; i < widthChips.length; i++) {
             boolean on = WIDTHS[i] == kernelWidth;
-            Motion.tint(widthChips[i], on ? DARK : 0xffe8efe9, on ? WHITE : INK);
+            Motion.tint(widthChips[i], on ? DARK : AppTheme.tone(0xffe8efe9,0xff243834), on ? -1 : INK);
             widthChips[i].setAlpha(busy ? 0.55f : 1f);
         }
         for (int i = 0; i < opChips.length; i++) {
             boolean on = OPS[i].equals(kernelOp);
-            Motion.tint(opChips[i], on ? 0xff0d6a5d : 0xffe8efe9, on ? WHITE : INK);
+            Motion.tint(opChips[i], on ? 0xff0d6a5d : AppTheme.tone(0xffe8efe9,0xff243834), on ? -1 : INK);
             opChips[i].setAlpha(busy ? 0.55f : 1f);
         }
         if (kernelSummary != null) {
@@ -1653,10 +1653,10 @@ public class GpuLabActivity extends RefreshActivity {
         LinearLayout card = colBox();
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.TOP);
-        card.setBackground(rounded(0xfffff1e3, 24));
+        card.setBackground(rounded(AppTheme.tone(0xfffff1e3,0xff442f26), 24));
         card.setPadding(dp(20), dp(16), dp(20), dp(16));
         add(card, text("测试内容介绍", 18, INK, true), -1, -2, 0);
-        TextView how = text("WHAT EACH TEST MEASURES", 9.5f, 0xffa95132, true);
+        TextView how = text("WHAT EACH TEST MEASURES", 9.5f, AppTheme.tone(0xffa95132,0xffffc09b), true);
         how.setLetterSpacing(0.11f);
         addM(card, how, -1, -2, 0, 0, 4, 0, 7);
         TextView body = text(INTRO_TEXT, 12, SOFT, false);
@@ -1794,7 +1794,7 @@ public class GpuLabActivity extends RefreshActivity {
     private void updatePerformanceUi() {
         if (perfChip == null) return;
         perfChip.setText(perfRequestOptIn ? "系统性能请求：开（实验）" : "系统性能请求：关");
-        Motion.tint(perfChip, perfRequestOptIn ? 0xffb65a2f : 0xffe9efe8,
+        Motion.tint(perfChip, perfRequestOptIn ? AppTheme.tone(0xffb65a2f,0xffffc09b) : AppTheme.tone(0xffe9efe8,0xff243834),
                 perfRequestOptIn ? 0xfffffff5 : INK);
         perfChip.setAlpha(busy || perfReleasing ? 0.55f : 1f);
         String head;
@@ -1838,7 +1838,7 @@ public class GpuLabActivity extends RefreshActivity {
             mainButton.setAlpha(1f);
             mainButton.setEnabled(true);
             stressStart.setText("▶ " + start);
-            Motion.tint(stressStart,DARK,WHITE);
+            Motion.tint(stressStart,DARK,-1);
             stressStart.setAlpha(1f);
             stressStart.setEnabled(true);
         }
@@ -1856,16 +1856,16 @@ public class GpuLabActivity extends RefreshActivity {
         for (int i = 0; i < DURATIONS.length; i++) {
             boolean selected = DURATIONS[i] == stressDurationS;
             preset |= selected;
-            Motion.tint(durationChips[i], selected ? DARK : 0xffe9efe8, selected ? WHITE : INK);
+            Motion.tint(durationChips[i], selected ? DARK : AppTheme.tone(0xffe9efe8,0xff243834), selected ? -1 : INK);
         }
         if (customDurationChip != null) {
             boolean selected = stressDurationS > 0 && !preset;
             customDurationChip.setText(selected ? stressDurationS + " 秒" : "自定义");
-            Motion.tint(customDurationChip, selected ? DARK : 0xffe9efe8, selected ? WHITE : INK);
+            Motion.tint(customDurationChip, selected ? DARK : AppTheme.tone(0xffe9efe8,0xff243834), selected ? -1 : INK);
         }
         if (unlimitedDurationChip != null) {
             boolean selected = stressDurationS == 0;
-            Motion.tint(unlimitedDurationChip, selected ? DARK : 0xffe9efe8, selected ? WHITE : INK);
+            Motion.tint(unlimitedDurationChip, selected ? DARK : AppTheme.tone(0xffe9efe8,0xff243834), selected ? -1 : INK);
         }
     }
 
@@ -1940,7 +1940,7 @@ public class GpuLabActivity extends RefreshActivity {
                     ? "已选永续模式。持续运行直到手动停止；会持续升温，请保持通风。"
                     : "已选 " + stressDurationS + " 秒。等待点火；持续烤机会升温，建议保持通风。")
                     + " 当前为 " + kind + "。");
-            setPill(stressStatus, "未开始", 0xffe6eee8, SOFT);
+            setPill(stressStatus, "未开始", AppTheme.tone(0xffe6eee8,0xff243834), SOFT);
         }
     }
 
@@ -2003,7 +2003,7 @@ public class GpuLabActivity extends RefreshActivity {
         final int token = ++runToken;
         resetRunExtremes();
         stressStartedAt = SystemClock.elapsedRealtime();
-        setPill(quickStatus, "测量中", 0xffffe8d8, 0xffa64827);
+        setPill(quickStatus, "测量中", AppTheme.tone(0xffffe8d8,0xff442f26), AppTheme.tone(0xffa64827,0xffffc09b));
         if (quickScore != null) quickScore.setText("…");
         for (QuickRow row : quickRows) {
             row.value.setText("…");
@@ -2111,7 +2111,7 @@ public class GpuLabActivity extends RefreshActivity {
                 + " · 整数 " + fmt0(result.integer.gflops) + " GOPS · 算力分 " + fmt0(score));
         dial.setAccent(GOLD);
         dial.setState(100, "完成", "一轮体检");
-        setPill(quickStatus, "已完成", 0xffd9f1e5, 0xff0a665b);
+        setPill(quickStatus, "已完成", AppTheme.tone(0xffd9f1e5,0xff204e43), 0xff0a665b);
         Record rec = new Record();
         rec.type = "quick";
         rec.time = System.currentTimeMillis();
@@ -2135,7 +2135,7 @@ public class GpuLabActivity extends RefreshActivity {
         stressRunning = false;
         releasePerformanceRequestAsync();
         cancel.set(false);
-        setPill(quickStatus, "已停止", 0xfff4ead8, 0xff856226);
+        setPill(quickStatus, "已停止", AppTheme.tone(0xfff4ead8,0xff442f26), AppTheme.tone(0xff856226,0xffffc09b));
         renderQuickScores();
         for (QuickRow row : quickRows) {
             row.value.setText("—");
@@ -2198,7 +2198,7 @@ public class GpuLabActivity extends RefreshActivity {
         resetRunExtremes();
         resetStressDisplay();
         setPill(stressStatus, runMode == MODE_DUAL ? "双烤中"
-                : runMode == MODE_CPU ? "CPU 烤机中" : "GPU 烤机中", 0xffffe2d2, 0xffa33f1c);
+                : runMode == MODE_CPU ? "CPU 烤机中" : "GPU 烤机中", AppTheme.tone(0xffffe2d2,0xff442f26), AppTheme.tone(0xffa33f1c,0xffffc09b));
         stressStatusLine.setText(runMode == MODE_DUAL
                 ? "双烤预热中：GPU 内核与 CPU " + runCpuThreads + " 线程浮点同步加载…"
                 : runMode == MODE_CPU ? "CPU " + runCpuThreads + " 线程 " + cpuMode.precisionLabel() + " 浮点预热中…"
@@ -2362,6 +2362,11 @@ public class GpuLabActivity extends RefreshActivity {
         finishStressIfReady();
     }
 
+    private static String variation(GpuEngine.StressResult data){
+        Stability result=new Stability();
+        for(GpuEngine.StressSample sample:data.samples)result.add(sample.gflops);
+        return result.describe();
+    }
     private void finishStressIfReady() {
         if (destroyed || !busy || !stressRunning) return;
         if ((gpuActive(runMode) && !gpuResultReady) || (cpuActive(runMode) && !cpuResultReady)) return;
@@ -2376,7 +2381,7 @@ public class GpuLabActivity extends RefreshActivity {
         boolean cpuData = cpu != null && !cpu.samples.isEmpty();
         if (!gpuData && !cpuData) {
             runArchive = null;
-            setPill(stressStatus, "已停止", 0xfff4ead8, 0xff856226);
+            setPill(stressStatus, "已停止", AppTheme.tone(0xfff4ead8,0xff442f26), AppTheme.tone(0xff856226,0xffffc09b));
             stressStatusLine.setText("没有采集到有效样本，本次不留下成绩。");
             dial.setAccent(ORANGE);
             dial.setState(0, "待命", runMode == MODE_DUAL ? "双烤" : runMode == MODE_CPU ? "CPU 浮点" : "GPU 算力");
@@ -2448,9 +2453,12 @@ public class GpuLabActivity extends RefreshActivity {
             detail.append(" · ").append(gpu.modeLabel).append(" · ").append(gpu.samples.size())
                     .append(" 个采样点 · 平均 ").append(fmt0(gpu.averageGflops)).append(" GFLOPS");
         }
+        if(gpuData)detail.append("\nGPU ").append(variation(gpu));
+        if(cpuData)detail.append("\nCPU ").append(variation(cpu));
+        detail.append("\n波动系数为吞吐量标准差除以均值，需在相同负载下比较。");
         stressStatusLine.setText(detail.toString());
         setPill(stressStatus, cancelled ? stoppedLabel : "已完成",
-                cancelled ? 0xfff4ead8 : 0xffd9f1e5, cancelled ? 0xff856226 : 0xff0a665b);
+                cancelled ? AppTheme.tone(0xfff4ead8,0xff442f26) : AppTheme.tone(0xffd9f1e5,0xff204e43), cancelled ? AppTheme.tone(0xff856226,0xffffc09b) : 0xff0a665b);
         dial.setAccent(cancelled ? ORANGE : GOLD);
         dial.setState(cancelled ? (endless ? 0f : stressProgress.getProgress() / 10f) : 100f,
                 cancelled ? "已停" : "完成", runMode == MODE_DUAL ? "双烤" : runMode == MODE_CPU ? "CPU 浮点" : "GPU 算力");
@@ -2825,7 +2833,7 @@ public class GpuLabActivity extends RefreshActivity {
         for (int i = 0; i < stress.size(); i++) {
             Record r = stress.get(i);
             LinearLayout item = rowBox();
-            item.setBackground(rounded(0xfff4f6ef, 12));
+            item.setBackground(rounded(AppTheme.tone(0xfff4f6ef,0xff1b2827), 12));
             item.setPadding(dp(12), dp(5), dp(9), dp(5));
             addM(historyList, item, -1, -2, 0, 0, i == 0 ? 4 : 2, 0, 2);
             String when = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
@@ -2847,9 +2855,9 @@ public class GpuLabActivity extends RefreshActivity {
                 avg.setSingleLine(true);
                 addM(item, avg, -2, -2, 0, 0, 0, 6, 0);
             }
-            TextView del = text("×", 19, 0xff9a3f2e, true);
+            TextView del = text("×", 19, AppTheme.tone(0xff9a3f2e,0xffffc09b), true);
             del.setGravity(Gravity.CENTER);
-            del.setBackground(rounded(0xffffe9e0, 12));
+            del.setBackground(rounded(AppTheme.tone(0xffffe9e0,0xff442f26), 12));
             del.setPadding(dp(9), dp(3), dp(9), dp(3));
             del.setContentDescription("删除这条测试档案");
             del.setOnClickListener(v -> {
@@ -2988,4 +2996,15 @@ public class GpuLabActivity extends RefreshActivity {
         long s = Math.max(0, ms / 1000L);
         return String.format(Locale.US, "%02d:%02d", s / 60, s % 60);
     }
+
+ static void refreshPalette(){
+  BG = AppTheme.tone(0xfff3f0e7,0xff101918);
+  INK = AppTheme.tone(0xff173f37,0xffe9f6f2);
+  SOFT = AppTheme.tone(0xff526c63,0xffacbfb9);
+  MUTED = AppTheme.tone(0xff7c9187,0xffacbfb9);
+  LINE = AppTheme.tone(0xffe4e7dd,0xff243834);
+  WHITE = AppTheme.tone(0xfffefdf8,0xff1b2827);
+  MINT = AppTheme.tone(0xffd1eee1,0xff204e43);
+  TEAL = AppTheme.tone(0xff0a7668,0xff8debcc);
+ }
 }

@@ -135,7 +135,7 @@ class IgniteDial extends View {
             float ex = cx + (float) Math.cos(end) * radius;
             float ey = cy + (float) Math.sin(end) * radius;
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xfffff2d9);
+            paint.setColor(AppTheme.tone(0xfffff2d9,0xff442f26));
             canvas.drawCircle(ex, ey, size * 0.035f, paint);
         }
         paint.setStyle(Paint.Style.FILL);
@@ -166,7 +166,7 @@ class IgniteTrend extends View {
     private int cursor = -1;
     private int drawableCount;
     private int fillTop = 0x55ff9a5a, fillBottom = 0x08ff9a5a, lineColor = 0xffef7547;
-    private int dotHalo = 0x33ef7547, dotInner = 0xfffff6e5, dotCore = 0xffef7547;
+    private int dotHalo = 0x33ef7547, dotInner = AppTheme.tone(0xfffff6e5,0xff442f26), dotCore = 0xffef7547;
 
     IgniteTrend(Context context) {
         super(context);
@@ -228,17 +228,17 @@ class IgniteTrend extends View {
         float bottom = h - density * 27f;
         background.set(0, 0, w, h);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xfff7f6ee);
+        paint.setColor(AppTheme.tone(0xfff7f6ee,0xff1b2827));
         canvas.drawRoundRect(background, density * 17f, density * 17f, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(density * 1f);
-        paint.setColor(0xffe1e7df);
+        paint.setColor(AppTheme.tone(0xffe1e7df,0xff243834));
         for (int i = 0; i < 3; i++) {
             float y = top + (bottom - top) * i / 2f;
             canvas.drawLine(left, y, right, y, paint);
         }
         text.setStyle(Paint.Style.FILL);
-        text.setColor(0xff788b83);
+        text.setColor(AppTheme.tone(0xff788b83,0xffacbfb9));
         text.setTextSize(density * 10.5f);
         text.setTextAlign(Paint.Align.LEFT);
         canvas.drawText(mmss(0), left, h - density * 9f, text);
@@ -247,7 +247,7 @@ class IgniteTrend extends View {
         canvas.drawText(mmss(end), right, h - density * 9f, text);
         if (count == 0) {
             text.setTextAlign(Paint.Align.CENTER);
-            text.setColor(0xff82938b);
+            text.setColor(AppTheme.tone(0xff82938b,0xffacbfb9));
             text.setTextSize(density * 12f);
             canvas.drawText("点火后，每 0.5 秒画出一个算力点", w / 2f, (top + bottom) / 2f + density * 4f, text);
             return;
@@ -362,7 +362,7 @@ class IgniteTrend extends View {
             paint.setColor(lineColor);
             canvas.drawCircle(cursorX, cursorY, density * 3.2f, paint);
         }
-        text.setColor(0xff5e766e);
+        text.setColor(AppTheme.tone(0xff5e766e,0xffacbfb9));
         text.setTextSize(density * 10.5f);
         text.setTextAlign(Paint.Align.LEFT);
         canvas.drawText(String.format(Locale.US, "%.0f", max), left, density * 17f, text);
